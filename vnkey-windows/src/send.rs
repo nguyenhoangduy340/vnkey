@@ -254,7 +254,7 @@ fn send_backspaces_and_text(backspaces: usize, text: &str) {
 
     if !inputs.is_empty() {
         unsafe {
-            let t = crate::dlog_timer_start!();
+            crate::dlog_timer_start!(t);
             SENDING.store(true, Ordering::Relaxed);
             SendInput(&inputs, std::mem::size_of::<INPUT>() as i32);
             SENDING.store(false, Ordering::Relaxed);
@@ -292,7 +292,7 @@ fn send_backspaces_and_raw(backspaces: usize, raw_bytes: &[u8]) {
 
     if !inputs.is_empty() {
         unsafe {
-            let t = crate::dlog_timer_start!();
+            crate::dlog_timer_start!(t);
             SENDING.store(true, Ordering::Relaxed);
             SendInput(&inputs, std::mem::size_of::<INPUT>() as i32);
             SENDING.store(false, Ordering::Relaxed);
@@ -365,7 +365,9 @@ fn write_console_chars(chars: &[u16]) {
             windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_NORMAL.0,
             std::ptr::null_mut(),
         );
-        let conin = if raw_handle != windows::Win32::Foundation::INVALID_HANDLE_VALUE.0 {
+        let conin = if !raw_handle.is_null()
+            && raw_handle != windows::Win32::Foundation::INVALID_HANDLE_VALUE.0
+        {
             Ok(windows::Win32::Foundation::HANDLE(raw_handle))
         } else {
             Err(windows::core::Error::from_win32())

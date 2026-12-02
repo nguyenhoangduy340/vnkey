@@ -5,6 +5,5 @@
 // English mode icon
 102 ICON "e.ico"
 
-// UAC manifest: yêu cầu chạy với quyền Administrator
-// Keyboard hook cần quyền cao để hoạt động ổn định với các app elevated (VMware, v.v.)
+// Application manifest (asInvoker, standard user privileges)
 1 24 "vnkey.manifest"

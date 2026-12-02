@@ -146,24 +146,18 @@ macro_rules! dlog_modifiers {
 
 #[macro_export]
 macro_rules! dlog_timer_start {
-    () => {{
+    ($name:ident) => {
         #[cfg(feature = "debug_hook")]
-        {
-            $crate::debug_log::timer_start()
-        }
-    }};
+        let $name = $crate::debug_log::timer_start();
+    };
 }
 
 #[macro_export]
 macro_rules! dlog_elapsed {
-    ($start:expr, $($arg:tt)*) => {{
+    ($start:ident, $($arg:tt)*) => {{
         #[cfg(feature = "debug_hook")]
         {
             $crate::debug_log::log_elapsed(&format!($($arg)*), $start);
-        }
-        #[cfg(not(feature = "debug_hook"))]
-        {
-            let _ = $start;
         }
     }};
 }

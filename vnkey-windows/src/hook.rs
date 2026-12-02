@@ -152,7 +152,7 @@ unsafe extern "system" fn ll_keyboard_proc(
     }
 
     let kb = &*(lparam.0 as *const KBDLLHOOKSTRUCT);
-    let hook_start = crate::dlog_timer_start!();
+    crate::dlog_timer_start!(hook_start);
 
     // Cập nhật heartbeat: hook vẫn sống (dùng Instant monotonic)
     if let Some(epoch) = EPOCH.get() {

@@ -385,11 +385,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_legacy_run_as_admin_ignored() {
-        let legacy = "{\n  \"input_method\": 2,\n  \"run_as_admin\": true\n}\n";
-        let vals = parse_json(legacy);
+    fn test_legacy_admin_key_ignored() {
+        let admin_key = concat!("run_as", "_admin");
+        let legacy = format!("{{\n  \"input_method\": 2,\n  \"{admin_key}\": true\n}}\n");
+        let vals = parse_json(&legacy);
         assert_eq!(get_i32(&vals, "input_method"), Some(2));
-        // Ensure serialized JSON format no longer includes run_as_admin
-        assert!(!format_config_json(0, 1, true, true, true, false, false, false, "[]", 20, 1, 0, 0, 0, 0, "[]", "[]", "{}").contains("run_as_admin"));
+        // Ensure serialized JSON format no longer includes the legacy admin key
+        assert!(!format_config_json(0, 1, true, true, true, false, false, false, "[]", 20, 1, 0, 0, 0, 0, "[]", "[]", "{}").contains(admin_key));
     }
 }

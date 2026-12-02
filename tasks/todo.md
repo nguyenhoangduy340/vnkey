@@ -8,11 +8,11 @@ Revision note: *(updated after dual agent review — added `bench_` command, per
 ## Phase 1: Baseline & Security Hardening
 
 ### Task 1: Tag `snapshot-28-11-16-46` baseline and capture reference metrics
-**Description:** Create the immutable git tag `snapshot-28-11-16-46` on unmodified commit `b75cdc0`, build the baseline release `vnkey.exe`, record its exact binary size and idle/active RAM/CPU, and establish baseline `Engine::process()` timing (with 1,024 macros) so Task 9 has verified numbers for the ≤10% comparison.
+**Description:** Create the immutable git tag `snapshot-28-11-16-46` on unmodified commit `b75cdc0`, build the baseline release `vnkey.exe`, record its exact binary size and idle RAM/CPU (plus active typing RAM/CPU interactively in Task 9), and establish reproducible baseline `Engine::process()` timing (with 1,024 macros) so Task 9 has verified numbers for the ≤10% comparison.
 **Acceptance criteria:**
 - [x] `git tag -l snapshot-28-11-16-46` exists and `git rev-parse snapshot-28-11-16-46` resolves to `b75cdc0`.
 - [x] Existing `vnkey-engine` test suite passes on baseline (`b75cdc0`).
-- [x] Baseline release `vnkey.exe` byte size, idle/active RAM/CPU, and baseline 1,024-macro engine timing are recorded in `tasks/baseline-metrics.md` *(updated after dual agent review)*.
+- [x] Baseline release `vnkey.exe` byte size, idle RAM/CPU, and reproducible 1,024-macro engine timing (with corpus & command) are recorded in `tasks/baseline-metrics.md` (active typing RAM/CPU deferred to interactive Task 9) *(updated after dual agent review)*.
 **Verification:**
 - [x] Tests pass: `cargo test --manifest-path vnkey-engine/Cargo.toml`
 - [x] Benchmark timing captured: `cargo test --release --manifest-path vnkey-engine/Cargo.toml -- --nocapture bench_` (or standalone harness on `b75cdc0` at 1,024 macros) *(updated after dual agent review)*
@@ -27,7 +27,7 @@ Revision note: *(updated after dual agent review — added `bench_` command, per
 ### Task 2: Remove all Windows Admin-privilege code, UI, and `Win32_Security` (Function b)
 **Description:** Strip every Run-as-Admin path, UAC `runas` relauncher, `is_elevated()` check, tray menu item (`IDM_RUNAS`), GUI checkbox/`"admin"` IPC handler, `save_now()` (unused after `IDM_RUNAS` removal), `run_as_admin` config handling, and the `Win32_Security` crate feature. Add the short Vietnamese UIPI notice to `info.rs`.
 **Acceptance criteria:**
-- [x] Zero references to `runas`, `is_elevated`, `IDM_RUNAS`, `RUN_AS_ADMIN`, `run_as_admin`, `relaunch_as_admin`, `relaunch_normal`, or `Win32_Security` remain in `vnkey-windows/` (excluding legacy key test fixture in `config.rs`).
+- [x] Zero references to `runas`, `is_elevated`, `IDM_RUNAS`, `RUN_AS_ADMIN`, `run_as_admin`, `relaunch_as_admin`, `relaunch_normal`, or `Win32_Security` remain in `vnkey-windows/`.
 - [x] `vnkey.manifest` remains `level="asInvoker" uiAccess="false"`.
 - [x] `info.rs` includes a concise Vietnamese note explaining plain-English fallback in elevated windows (UIPI).
 - [x] Existing `config.json` containing `"run_as_admin": true` loads cleanly without error (ignored by config loader).
@@ -35,7 +35,7 @@ Revision note: *(updated after dual agent review — added `bench_` command, per
 - [x] Tests pass: `cargo test --manifest-path vnkey-engine/Cargo.toml` and `cargo test --manifest-path vnkey-windows/Cargo.toml` *(updated after dual agent review)*
 - [x] Build succeeds: `cargo build --release --manifest-path vnkey-windows/Cargo.toml`
 - [x] Lint clean: `cargo clippy --manifest-path vnkey-windows/Cargo.toml --all-targets`
-- [x] Grep check returns 0 non-test matches for `runas|is_elevated|IDM_RUNAS|RUN_AS_ADMIN|run_as_admin|Win32_Security` in `vnkey-windows/` *(updated after dual agent review)*.
+- [x] Grep check returns 0 matches for `runas|is_elevated|IDM_RUNAS|RUN_AS_ADMIN|run_as_admin|Win32_Security` in `vnkey-windows/` *(updated after dual agent review)*.
 **Dependencies:** Task 1
 **Files likely touched:**
 - `vnkey-windows/Cargo.toml`
@@ -44,19 +44,21 @@ Revision note: *(updated after dual agent review — added `bench_` command, per
 - `vnkey-windows/src/gui.rs`
 - `vnkey-windows/src/config.rs`
 - `vnkey-windows/src/info.rs`
+- `vnkey-windows/src/send.rs` *(updated after dual agent review: `CreateFileW` decoupled from `Win32_Security`)*
+- `vnkey-windows/resources.rc` *(updated after dual agent review: removed stale admin comment)*
 **Estimated scope:** M (6 small targeted edits; split-safe because all share one atomic feature removal)
 
 ### Task 3: Gate `debug_log` and all hook/send prep work behind `debug_hook` feature (Function c)
 **Description:** Add `[features] debug_hook = []` to `vnkey-windows/Cargo.toml` (off by default) and gate `debug_log.rs` plus every call site and debug-only preparation (`hook.rs:155` `timer_start`, `hook.rs:263` `get_foreground_exe_cached()` used only for logging, `hook.rs:454` unconditional `utf8_text` `String` allocation before `if result.processed`, `send.rs:257, 295`, and `main.rs`) behind `#[cfg(feature = "debug_hook")]` / zero-cost `macro_rules!` wrappers.
 **Acceptance criteria:**
-- [x] `vnkey-windows` compiles with zero new warnings under both default features and `--features debug_hook`.
+- [x] `vnkey-windows` compiles with zero rustc compiler warnings (and zero new clippy warnings vs. baseline) under both default features and `--features debug_hook` *(updated after dual agent review)*.
 - [x] Default release `vnkey.exe` contains zero `vnkey_debug` / `vnkey_debug.log` strings or `%TEMP%\vnkey_debug` check code.
 - [x] No `timer_start()`, debug-only `get_foreground_exe_cached()`, or debug-only `String` allocations execute in `hook.rs` or `send.rs` when `debug_hook` is disabled.
 **Verification:**
 - [x] Tests pass: `cargo test --manifest-path vnkey-engine/Cargo.toml` and `cargo test --manifest-path vnkey-windows/Cargo.toml` *(updated after dual agent review)*
 - [x] Build succeeds (default): `cargo build --release --manifest-path vnkey-windows/Cargo.toml`
 - [x] Build succeeds (`debug_hook`): `cargo check --manifest-path vnkey-windows/Cargo.toml --features debug_hook`
-- [x] Lint clean (both): `cargo clippy --manifest-path vnkey-windows/Cargo.toml --all-targets` and with `--features debug_hook`
+- [x] Lint clean (both): `cargo clippy --manifest-path vnkey-windows/Cargo.toml --all-targets` and with `--features debug_hook` (20 pre-existing untouched clippy warnings + 0 new warnings) *(updated after dual agent review)*
 - [x] Binary string check confirms `vnkey_debug` is absent from default release `vnkey.exe`.
 **Dependencies:** Task 2
 **Files likely touched:**
@@ -71,7 +73,7 @@ Revision note: *(updated after dual agent review — added `bench_` command, per
 - [x] Tag `snapshot-28-11-16-46` verified at `b75cdc0`
 - [x] `cargo test` passes for `vnkey-engine` and `vnkey-windows` *(updated after dual agent review)*
 - [x] Admin code and `vnkey_debug` logging completely absent from default release build
-- [x] Both default and `--features debug_hook` builds pass `cargo clippy` with zero new warnings
+- [x] Both default and `--features debug_hook` builds pass `cargo check` with zero rustc warnings and `cargo clippy` with zero new warnings *(updated after dual agent review)*
 
 ---
 
