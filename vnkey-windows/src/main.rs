@@ -63,7 +63,7 @@ pub struct EngineState {
 }
 
 impl EngineState {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let mut engine = Engine::new();
         engine.set_input_method(InputMethod::Telex);
         engine.set_viet_mode(true);
@@ -71,7 +71,7 @@ impl EngineState {
             free_marking: true,
             modern_style: true,
             spell_check_enabled: true,
-            auto_non_vn_restore: true,
+            auto_non_vn_restore: false,
             macro_enabled: false,
             strict_spell_check: false,
             ede_mode: false,

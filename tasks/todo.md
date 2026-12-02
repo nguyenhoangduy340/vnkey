@@ -124,13 +124,13 @@ Revision note: *(updated after dual agent review — added `bench_` command, per
 ### Task 6: Modernize `config.rs` with `serde_json`, add atomic `macros.txt` storage/migration, and set `auto_non_vn_restore: false`
 **Description:** Replace hand-rolled `config::parse_json` in `vnkey-windows/src/config.rs` with `serde_json` (`#[serde(default)]`), extract path-parameterized `load_from_dir(&Path)` / `save_to_dir(&Path)` (with `save_macros_to_dir(&Path)`) helpers for parallel unit tests *(updated after dual agent review)*, persist macros atomically (temp + rename) to `%APPDATA%\VnKey\macros.txt` in EVKey `key||value` format, perform one-time migration from legacy `config.json` (creating `config.json.bak` and immediately stripping `"macros"` and `"run_as_admin"`), ensure `Ctrl+Shift` `config::save()` never rewrites `macros.txt`, and set `auto_non_vn_restore: false` in `vnkey-windows/src/main.rs` (`EngineState::new()`).
 **Acceptance criteria:**
-- [ ] Legacy `config.json` with `"run_as_admin": true` and inline `"macros"` (including `\"` and empty `[]`) migrates cleanly, creates `config.json.bak`, writes `macros.txt` atomically if non-empty, and immediately strips `"macros"` and `"run_as_admin"` from `config.json`.
-- [ ] `config::save()` never serializes or rewrites `macros.txt`; macro persistence returns `Result<(), String>` so UI errors can be surfaced.
-- [ ] `vnkey-windows/src/main.rs` sets `auto_non_vn_restore: false` and loads `macros.txt` on startup.
-- [ ] Unit tests in `config.rs` pass in parallel temp directories without touching real `%APPDATA%`.
+- [x] Legacy `config.json` with `"run_as_admin": true` and inline `"macros"` (including `\"` and empty `[]`) migrates cleanly, creates `config.json.bak`, writes `macros.txt` atomically if non-empty, and immediately strips `"macros"` and `"run_as_admin"` from `config.json`.
+- [x] `config::save()` never serializes or rewrites `macros.txt`; macro persistence returns `Result<(), String>` so UI errors can be surfaced.
+- [x] `vnkey-windows/src/main.rs` sets `auto_non_vn_restore: false` and loads `macros.txt` on startup.
+- [x] Unit tests in `config.rs` pass in parallel temp directories without touching real `%APPDATA%`.
 **Verification:**
-- [ ] Tests pass: `cargo test --manifest-path vnkey-windows/Cargo.toml` and `cargo test --manifest-path vnkey-engine/Cargo.toml` *(updated after dual agent review)*
-- [ ] Build succeeds: `cargo build --release --manifest-path vnkey-windows/Cargo.toml` and `cargo check --manifest-path vnkey-windows/Cargo.toml --features debug_hook` *(updated after dual agent review)*
+- [x] Tests pass: `cargo test --manifest-path vnkey-windows/Cargo.toml` and `cargo test --manifest-path vnkey-engine/Cargo.toml` *(updated after dual agent review)*
+- [x] Build succeeds: `cargo build --release --manifest-path vnkey-windows/Cargo.toml` and `cargo check --manifest-path vnkey-windows/Cargo.toml --features debug_hook` *(updated after dual agent review)*
 **Dependencies:** Task 2, Task 3, Task 4
 **Files likely touched:**
 - `vnkey-windows/src/config.rs`

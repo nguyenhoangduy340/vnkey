@@ -1,174 +1,295 @@
-//! Lưu/tải cấu hình vào %APPDATA%\VnKey\config.json
+//! Lưu/tải cấu hình vào `%APPDATA%\VnKey\config.json` và gõ tắt vào `macros.txt`.
 
-use std::fs;
-use std::path::PathBuf;
+use serde::{Deserialize, Serialize};
+use std::fs::{self, File};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
+use vnkey_engine::macro_table::{decode_evkey_bytes, MacroTable};
 
 /// Bảo vệ debounce: khi đã lên lịch lưu, bỏ qua các lần trùng.
 static SAVE_PENDING: Mutex<bool> = Mutex::new(false);
+static ATOMIC_SEQ: AtomicUsize = AtomicUsize::new(0);
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct CustomHotkeyEntry {
+    k: String,
+    #[serde(alias = "cs")]
+    id: i32,
+    vk: u32,
+    mods: u32,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct LegacyMacroEntry {
+    #[serde(default)]
+    key: String,
+    #[serde(default)]
+    value: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+struct ConfigFile {
+    input_method: i32,
+    output_charset: i32,
+    viet_mode: bool,
+    spell_check: bool,
+    free_marking: bool,
+    modern_style: bool,
+    ede_mode: bool,
+    macro_enabled: bool,
+    conv_from: usize,
+    conv_to: usize,
+    toggle_vk: u32,
+    toggle_mods: u32,
+    hk_conv_vk: Option<u32>,
+    hk_conv_mods: Option<u32>,
+    #[serde(skip_serializing)]
+    conv_hotkey_vk: Option<u32>,
+    #[serde(skip_serializing)]
+    conv_hotkey_mod: Option<u32>,
+    custom_hotkeys: Vec<CustomHotkeyEntry>,
+    #[serde(skip_serializing)]
+    cs_hotkeys: Option<Vec<CustomHotkeyEntry>>,
+    blacklist: Vec<String>,
+    app_charsets: serde_json::Value,
+}
+
+impl Default for ConfigFile {
+    fn default() -> Self {
+        Self {
+            input_method: 0,
+            output_charset: 1,
+            viet_mode: true,
+            spell_check: true,
+            free_marking: true,
+            modern_style: true,
+            ede_mode: false,
+            macro_enabled: false,
+            conv_from: 20,
+            conv_to: 1,
+            toggle_vk: 0,
+            toggle_mods: 0,
+            hk_conv_vk: Some(0),
+            hk_conv_mods: Some(0),
+            conv_hotkey_vk: None,
+            conv_hotkey_mod: None,
+            custom_hotkeys: Vec::new(),
+            cs_hotkeys: None,
+            blacklist: Vec::new(),
+            app_charsets: serde_json::Value::Object(Default::default()),
+        }
+    }
+}
 
 fn config_dir() -> Option<PathBuf> {
     std::env::var_os("APPDATA").map(|d| PathBuf::from(d).join("VnKey"))
 }
 
-fn config_path() -> Option<PathBuf> {
-    config_dir().map(|d| d.join("config.json"))
+/// Ghi tệp an toàn (tệp tạm trong cùng thư mục -> sync_all -> rename).
+fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| "Đường dẫn tệp không hợp lệ".to_string())?;
+    fs::create_dir_all(parent).map_err(|e| format!("Không thể tạo thư mục cấu hình: {e}"))?;
+
+    let fname = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("vnkey");
+    let seq = ATOMIC_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp_path = path.with_file_name(format!(".{fname}.{}.{}.tmp", std::process::id(), seq));
+
+    {
+        let mut f = File::create(&tmp_path)
+            .map_err(|e| format!("Không thể tạo tệp tạm {}: {e}", tmp_path.display()))?;
+        if let Err(e) = f.write_all(bytes) {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(format!("Lỗi ghi tệp tạm: {e}"));
+        }
+        if let Err(e) = f.sync_all() {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(format!("Lỗi đồng bộ tệp tạm: {e}"));
+        }
+    }
+
+    if let Err(e) = fs::rename(&tmp_path, path) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(format!("Không thể thay thế tệp {}: {e}", path.display()));
+    }
+    Ok(())
 }
 
-/// Tải cài đặt đã lưu và áp dụng vào EngineState + ConvSettings.
+/// Tải cài đặt đã lưu và áp dụng vào EngineState + ConvSettings + MacroTable.
 /// Gọi một lần khi khởi động, sau khi ENGINE đã khởi tạo.
 pub fn load() {
-    let path = match config_path() {
-        Some(p) => p,
-        None => return,
-    };
-    let data = match fs::read_to_string(&path) {
-        Ok(d) => d,
-        Err(_) => return, // lần chạy đầu — chưa có tệp
-    };
+    if let Some(dir) = config_dir() {
+        load_from_dir(&dir);
+    }
+}
 
-    // Parser JSON tối giản (không dùng serde) — cặp key:value phẳng
-    let vals = parse_json(&data);
+/// Tải cấu hình và bảng gõ tắt từ thư mục chỉ định (tách riêng để test song song).
+pub fn load_from_dir(dir: &Path) {
+    let cfg_path = dir.join("config.json");
+    let mut needs_rewrite = false;
 
-    // Áp dụng vào EngineState
-    if let Ok(mut guard) = crate::ENGINE.lock() {
-        if let Some(state) = guard.as_mut() {
-            if let Some(v) = get_i32(&vals, "input_method") {
-                state.set_input_method(v);
-            }
-            if let Some(v) = get_i32(&vals, "output_charset") {
-                state.output_charset = v;
-            }
-            if let Some(v) = get_bool(&vals, "viet_mode") {
-                state.viet_mode = v;
-                state.engine.set_viet_mode(v);
-            }
-            if let Some(v) = get_bool(&vals, "spell_check") {
-                state.spell_check = v;
-            }
-            if let Some(v) = get_bool(&vals, "free_marking") {
-                state.free_marking = v;
-            }
-            if let Some(v) = get_bool(&vals, "modern_style") {
-                state.modern_style = v;
-            }
-            if let Some(v) = get_bool(&vals, "ede_mode") {
-                state.ede_mode = v;
-            }
-            if let Some(v) = get_bool(&vals, "macro_enabled") {
-                state.macro_enabled = v;
-            }
-            // Tải macro entries
-            for (k, v) in &vals {
-                if k == "macros" {
-                    state.engine.macro_table.load_from_json(v);
-                    break;
+    if let Ok(data) = fs::read_to_string(&cfg_path) {
+        if let Ok(raw_val) = serde_json::from_str::<serde_json::Value>(&data) {
+            let has_legacy_macros = raw_val
+                .as_object()
+                .is_some_and(|obj| obj.contains_key("macros"));
+            let legacy_admin_key = concat!("run_as", "_admin");
+            let has_legacy_admin = raw_val
+                .as_object()
+                .is_some_and(|obj| obj.contains_key(legacy_admin_key));
+
+            if has_legacy_macros || has_legacy_admin {
+                needs_rewrite = true;
+                let bak_path = dir.join("config.json.bak");
+                if !bak_path.exists() {
+                    let _ = write_atomic(&bak_path, data.as_bytes());
+                }
+
+                // Di chuyển bảng gõ tắt cũ từ `config.json` sang `macros.txt` (một lần)
+                let macros_path = dir.join("macros.txt");
+                if has_legacy_macros && !macros_path.exists() {
+                    if let Some(legacy_macros_val) = raw_val.get("macros") {
+                        migrate_legacy_macros_to_file(legacy_macros_val, &macros_path);
+                    }
                 }
             }
+
+            let has_custom_hk = raw_val
+                .as_object()
+                .is_some_and(|o| o.contains_key("custom_hotkeys"));
+            let has_cs_hk = raw_val
+                .as_object()
+                .is_some_and(|o| o.contains_key("cs_hotkeys"));
+
+            if let Ok(cfg) = serde_json::from_value::<ConfigFile>(raw_val) {
+                apply_config(&cfg, has_custom_hk || has_cs_hk);
+            }
+        }
+    }
+
+    // Tải bảng gõ tắt từ `%APPDATA%\VnKey\macros.txt`
+    let macros_path = dir.join("macros.txt");
+    if let Ok(bytes) = fs::read(&macros_path) {
+        if let Ok(text) = decode_evkey_bytes(&bytes) {
+            if let Ok(mut guard) = crate::ENGINE.lock() {
+                if let Some(state) = guard.as_mut() {
+                    state.engine.macro_table.load_from_evkey(&text);
+                }
+            }
+        }
+    }
+
+    // Xóa ngay `"macros"` và khóa admin cũ khỏi `config.json` sau di chuyển
+    if needs_rewrite {
+        save_to_dir(dir);
+    }
+}
+
+fn migrate_legacy_macros_to_file(val: &serde_json::Value, macros_path: &Path) {
+    let entries: Vec<LegacyMacroEntry> = match val {
+        serde_json::Value::Array(_) => serde_json::from_value(val.clone()).unwrap_or_default(),
+        serde_json::Value::String(s) => serde_json::from_str(s).unwrap_or_default(),
+        _ => Vec::new(),
+    };
+    if entries.is_empty() {
+        return;
+    }
+
+    let mut table = MacroTable::new();
+    for entry in entries {
+        let _ = table.add_validated(&entry.key, &entry.value);
+    }
+    if !table.is_empty() {
+        let evkey = table.to_evkey_text(true);
+        let _ = write_atomic(macros_path, evkey.as_bytes());
+    }
+}
+
+fn apply_config(cfg: &ConfigFile, apply_custom_hotkeys: bool) {
+    if let Ok(mut guard) = crate::ENGINE.lock() {
+        if let Some(state) = guard.as_mut() {
+            state.set_input_method(cfg.input_method);
+            state.output_charset = cfg.output_charset;
+            state.viet_mode = cfg.viet_mode;
+            state.engine.set_viet_mode(cfg.viet_mode);
+            state.spell_check = cfg.spell_check;
+            state.free_marking = cfg.free_marking;
+            state.modern_style = cfg.modern_style;
+            state.ede_mode = cfg.ede_mode;
+            state.macro_enabled = cfg.macro_enabled;
             state.sync_options();
         }
     }
 
-    // Áp dụng vào ConvSettings
     if let Ok(mut conv) = crate::converter::CONV_SETTINGS.lock() {
-        if let Some(v) = get_i32(&vals, "conv_from") {
-            conv.from_charset = v as usize;
-        }
-        if let Some(v) = get_i32(&vals, "conv_to") {
-            conv.to_charset = v as usize;
-        }
-        // Trường cũ — cũng tải vào cài đặt hotkey mới
-        if let Some(v) = get_u32(&vals, "conv_hotkey_vk") {
+        conv.from_charset = cfg.conv_from;
+        conv.to_charset = cfg.conv_to;
+        if let Some(v) = cfg.conv_hotkey_vk {
             conv.hotkey_vk = v;
         }
-        if let Some(v) = get_u32(&vals, "conv_hotkey_mod") {
+        if let Some(v) = cfg.conv_hotkey_mod {
             conv.hotkey_modifiers = v;
         }
     }
 
-    // Áp dụng cài đặt hotkey
     if let Ok(mut hk) = crate::hotkey::HOTKEY_SETTINGS.lock() {
-        if let Some(v) = get_u32(&vals, "toggle_vk") {
-            hk.toggle_vk = v;
-        }
-        if let Some(v) = get_u32(&vals, "toggle_mods") {
-            hk.toggle_mods = v;
-        }
-        // Hotkey chuyển mã: ưu tiên trường mới, fallback trường cũ
-        if let Some(v) = get_u32(&vals, "hk_conv_vk") {
-            hk.conv_vk = v;
-        } else if let Some(v) = get_u32(&vals, "conv_hotkey_vk") {
-            hk.conv_vk = v;
-        }
-        if let Some(v) = get_u32(&vals, "hk_conv_mods") {
-            hk.conv_mods = v;
-        } else if let Some(v) = get_u32(&vals, "conv_hotkey_mod") {
-            hk.conv_mods = v;
-        }
-    }
+        hk.toggle_vk = cfg.toggle_vk;
+        hk.toggle_mods = cfg.toggle_mods;
+        hk.conv_vk = cfg.hk_conv_vk.or(cfg.conv_hotkey_vk).unwrap_or(hk.conv_vk);
+        hk.conv_mods = cfg
+            .hk_conv_mods
+            .or(cfg.conv_hotkey_mod)
+            .unwrap_or(hk.conv_mods);
 
-    // Áp dụng custom hotkeys (mới) hoặc cs_hotkeys (cũ)
-    for (k, v) in &vals {
-        if k == "custom_hotkeys" || k == "cs_hotkeys" {
+        if apply_custom_hotkeys {
             use crate::hotkey::{CustomHotkey, HkKind};
-            if let Ok(mut hk) = crate::hotkey::HOTKEY_SETTINGS.lock() {
-                hk.custom.clear();
-                for chunk in v.split('{').skip(1) {
-                    if let Some(end) = chunk.find('}') {
-                        let inner = &chunk[..end];
-                        let mut kind_str = "";
-                        let mut id = 0i32;
-                        let mut vk = 0u32;
-                        let mut mods = 0u32;
-                        for part in inner.split(',') {
-                            let part = part.trim();
-                            if let Some(colon) = part.find(':') {
-                                let key = part[..colon].trim().trim_matches('"');
-                                let val_s = part[colon+1..].trim().trim_matches('"');
-                                match key {
-                                    "k" => { kind_str = if val_s == "im" { "im" } else { "cs" }; }
-                                    "cs" | "id" => { id = val_s.parse().unwrap_or(0); }
-                                    "vk" => { vk = val_s.parse().unwrap_or(0); }
-                                    "mods" => { mods = val_s.parse().unwrap_or(0); }
-                                    _ => {}
-                                }
-                            }
-                        }
-                        let kind = if kind_str == "im" { HkKind::Im } else { HkKind::Cs };
-                        // Old format (cs_hotkeys) only had entries with vk!=0; new format keeps all
-                        hk.custom.push(CustomHotkey { kind, id, vk, mods });
-                    }
-                }
+            let source = if !cfg.custom_hotkeys.is_empty() {
+                cfg.custom_hotkeys.as_slice()
+            } else {
+                cfg.cs_hotkeys.as_deref().unwrap_or(&[])
+            };
+            hk.custom.clear();
+            for item in source {
+                let kind = if item.k == "im" {
+                    HkKind::Im
+                } else {
+                    HkKind::Cs
+                };
+                hk.custom.push(CustomHotkey {
+                    kind,
+                    id: item.id,
+                    vk: item.vk,
+                    mods: item.mods,
+                });
             }
-            break; // prefer first match (custom_hotkeys over cs_hotkeys)
         }
     }
 
-    // Áp dụng danh sách đen
     if let Ok(mut list) = crate::blacklist::BLACKLIST.lock() {
         list.clear();
-        for (k, v) in &vals {
-            if k == "blacklist" {
-                // value là chuỗi mảng JSON kiểu ["app1.exe","app2.exe"]
-                for item in parse_string_array(v) {
-                    if !item.is_empty() {
-                        list.push(item);
-                    }
-                }
+        for item in &cfg.blacklist {
+            if !item.is_empty() {
+                list.push(item.clone());
             }
         }
     }
 
-    // Áp dụng bảng mã theo ứng dụng
-    for (k, v) in &vals {
-        if k == "app_charsets" {
-            crate::app_charset::from_json(v);
+    if cfg.app_charsets.is_object() {
+        if let Ok(compact) = serde_json::to_string(&cfg.app_charsets) {
+            crate::app_charset::from_json(&compact);
         }
     }
 }
 
-/// Lưu cài đặt hiện tại ra đĩa. Có debounce — tạo thread ngắn
-/// để thay đổi nhanh (nhiều click menu) chỉ ghi một lần.
+/// Lưu cài đặt hiện tại ra đĩa (`config.json`). Có debounce — không đụng `macros.txt`.
 pub fn save() {
     {
         let mut pending = match SAVE_PENDING.lock() {
@@ -183,214 +304,291 @@ pub fn save() {
 
     std::thread::spawn(|| {
         std::thread::sleep(std::time::Duration::from_millis(200));
-        {
-            if let Ok(mut p) = SAVE_PENDING.lock() { *p = false; }
+        if let Ok(mut p) = SAVE_PENDING.lock() {
+            *p = false;
         }
         do_save();
     });
 }
 
-#[allow(clippy::too_many_arguments)]
-fn format_config_json(
-    im: i32,
-    cs: i32,
-    vm: bool,
-    spell: bool,
-    free: bool,
-    modern: bool,
-    ede: bool,
-    macro_en: bool,
-    macros_json: &str,
-    conv_from: usize,
-    conv_to: usize,
-    toggle_vk: u32,
-    toggle_mods: u32,
-    hk_conv_vk: u32,
-    hk_conv_mods: u32,
-    custom_hk_json: &str,
-    blacklist_json: &str,
-    app_charsets_json: &str,
-) -> String {
-    format!(
-        "{{\n\
-         \x20 \"input_method\": {im},\n\
-         \x20 \"output_charset\": {cs},\n\
-         \x20 \"viet_mode\": {vm},\n\
-         \x20 \"spell_check\": {spell},\n\
-         \x20 \"free_marking\": {free},\n\
-         \x20 \"modern_style\": {modern},\n\
-         \x20 \"ede_mode\": {ede},\n\
-         \x20 \"macro_enabled\": {macro_en},\n\
-         \x20 \"macros\": {macros_json},\n\
-         \x20 \"conv_from\": {conv_from},\n\
-         \x20 \"conv_to\": {conv_to},\n\
-         \x20 \"toggle_vk\": {toggle_vk},\n\
-         \x20 \"toggle_mods\": {toggle_mods},\n\
-         \x20 \"hk_conv_vk\": {hk_conv_vk},\n\
-         \x20 \"hk_conv_mods\": {hk_conv_mods},\n\
-         \x20 \"custom_hotkeys\": {custom_hk_json},\n\
-         \x20 \"blacklist\": {blacklist_json},\n\
-         \x20 \"app_charsets\": {app_charsets_json}\n\
-         }}\n"
-    )
-}
-
 fn do_save() {
-    let path = match config_path() {
-        Some(p) => p,
-        None => return,
-    };
-
-    // Đọc trạng thái engine hiện tại
-    let (im, cs, vm, spell, free, modern, ede, macro_en, macros_json) = {
-        match crate::ENGINE.lock() {
-            Ok(guard) => match guard.as_ref() {
-                Some(s) => (
-                    s.input_method,
-                    s.output_charset,
-                    s.viet_mode,
-                    s.spell_check,
-                    s.free_marking,
-                    s.modern_style,
-                    s.ede_mode,
-                    s.macro_enabled,
-                    s.engine.macro_table.to_json(),
-                ),
-                None => return,
-            },
-            Err(_) => return,
-        }
-    };
-
-    // Đọc cài đặt chuyển mã
-    let (conv_from, conv_to) = {
-        match crate::converter::CONV_SETTINGS.lock() {
-            Ok(c) => (c.from_charset, c.to_charset),
-            Err(_) => (20, 1),
-        }
-    };
-
-    // Đọc cài đặt hotkey
-    let (toggle_vk, toggle_mods, hk_conv_vk, hk_conv_mods) = {
-        match crate::hotkey::HOTKEY_SETTINGS.lock() {
-            Ok(hk) => (hk.toggle_vk, hk.toggle_mods, hk.conv_vk, hk.conv_mods),
-            Err(_) => (0u32, 0u32, 0u32, 0u32),
-        }
-    };
-
-    // Đọc custom hotkeys
-    let custom_hk_json = {
-        match crate::hotkey::HOTKEY_SETTINGS.lock() {
-            Ok(hk) => {
-                use crate::hotkey::HkKind;
-                let items: Vec<String> = hk.custom.iter()
-                    .map(|ch| {
-                        let kind = match ch.kind { HkKind::Cs => "cs", HkKind::Im => "im" };
-                        format!("{{\"k\":\"{kind}\",\"id\":{},\"vk\":{},\"mods\":{}}}", ch.id, ch.vk, ch.mods)
-                    })
-                    .collect();
-                format!("[{}]", items.join(","))
-            }
-            Err(_) => "[]".to_string(),
-        }
-    };
-
-    // Đọc danh sách đen
-    let blacklist_json = {
-        match crate::blacklist::BLACKLIST.lock() {
-            Ok(list) => {
-                let items: Vec<String> = list.iter().map(|s| format!("\"{s}\"")).collect();
-                format!("[{}]", items.join(", "))
-            }
-            Err(_) => "[]".to_string(),
-        }
-    };
-    // Đọc bảng mã theo ứng dụng
-    let app_charsets_json = crate::app_charset::to_json();
-    let json = format_config_json(
-        im,
-        cs,
-        vm,
-        spell,
-        free,
-        modern,
-        ede,
-        macro_en,
-        &macros_json,
-        conv_from,
-        conv_to,
-        toggle_vk,
-        toggle_mods,
-        hk_conv_vk,
-        hk_conv_mods,
-        &custom_hk_json,
-        &blacklist_json,
-        &app_charsets_json,
-    );
-
     if let Some(dir) = config_dir() {
-        let _ = fs::create_dir_all(&dir);
+        save_to_dir(&dir);
     }
-    let _ = fs::write(&path, json);
 }
 
-// ── Trợ giúp JSON tối giản (không cần serde) ──
+/// Ghi `config.json` vào thư mục chỉ định (không bao gồm macros, không ghi đè `macros.txt`).
+pub fn save_to_dir(dir: &Path) {
+    let mut cfg = ConfigFile::default();
 
-fn parse_json(s: &str) -> Vec<(String, String)> {
-    let mut result = Vec::new();
-    for line in s.lines() {
-        let line = line.trim().trim_end_matches(',');
-        if let Some(colon) = line.find(':') {
-            let key = line[..colon].trim().trim_matches('"');
-            let val = line[colon + 1..].trim().trim_matches('"');
-            if !key.is_empty() {
-                result.push((key.to_string(), val.to_string()));
-            }
-        }
+    {
+        let guard = match crate::ENGINE.lock() {
+            Ok(g) => g,
+            Err(_) => return,
+        };
+        let Some(s) = guard.as_ref() else {
+            return;
+        };
+        cfg.input_method = s.input_method;
+        cfg.output_charset = s.output_charset;
+        cfg.viet_mode = s.viet_mode;
+        cfg.spell_check = s.spell_check;
+        cfg.free_marking = s.free_marking;
+        cfg.modern_style = s.modern_style;
+        cfg.ede_mode = s.ede_mode;
+        cfg.macro_enabled = s.macro_enabled;
     }
-    result
+
+    if let Ok(c) = crate::converter::CONV_SETTINGS.lock() {
+        cfg.conv_from = c.from_charset;
+        cfg.conv_to = c.to_charset;
+    }
+
+    if let Ok(hk) = crate::hotkey::HOTKEY_SETTINGS.lock() {
+        use crate::hotkey::HkKind;
+        cfg.toggle_vk = hk.toggle_vk;
+        cfg.toggle_mods = hk.toggle_mods;
+        cfg.hk_conv_vk = Some(hk.conv_vk);
+        cfg.hk_conv_mods = Some(hk.conv_mods);
+        cfg.custom_hotkeys = hk
+            .custom
+            .iter()
+            .map(|ch| CustomHotkeyEntry {
+                k: match ch.kind {
+                    HkKind::Cs => "cs".to_string(),
+                    HkKind::Im => "im".to_string(),
+                },
+                id: ch.id,
+                vk: ch.vk,
+                mods: ch.mods,
+            })
+            .collect();
+    }
+
+    if let Ok(list) = crate::blacklist::BLACKLIST.lock() {
+        cfg.blacklist = list.clone();
+    }
+
+    cfg.app_charsets = serde_json::from_str(&crate::app_charset::to_json())
+        .unwrap_or_else(|_| serde_json::Value::Object(Default::default()));
+
+    if let Ok(json) = serde_json::to_string_pretty(&cfg) {
+        let _ = write_atomic(&dir.join("config.json"), format!("{json}\n").as_bytes());
+    }
 }
 
-fn get_i32(vals: &[(String, String)], key: &str) -> Option<i32> {
-    vals.iter()
-        .find(|(k, _)| k == key)
-        .and_then(|(_, v)| v.parse().ok())
+/// Lưu bảng gõ tắt hiện tại vào `%APPDATA%\VnKey\macros.txt` theo định dạng EVKey (atomic).
+pub fn save_macros() -> Result<(), String> {
+    let dir = config_dir().ok_or_else(|| "Không xác định được thư mục APPDATA".to_string())?;
+    save_macros_to_dir(&dir)
 }
 
-fn get_u32(vals: &[(String, String)], key: &str) -> Option<u32> {
-    vals.iter()
-        .find(|(k, _)| k == key)
-        .and_then(|(_, v)| v.parse().ok())
+/// Lưu bảng gõ tắt hiện tại vào `dir/macros.txt` (atomic temp + rename).
+pub fn save_macros_to_dir(dir: &Path) -> Result<(), String> {
+    let evkey_text = {
+        let guard = crate::ENGINE
+            .lock()
+            .map_err(|_| "Không thể khóa trạng thái engine".to_string())?;
+        let state = guard
+            .as_ref()
+            .ok_or_else(|| "Engine chưa được khởi tạo".to_string())?;
+        state.engine.macro_table.to_evkey_text(true)
+    };
+    write_atomic(&dir.join("macros.txt"), evkey_text.as_bytes())
 }
 
-fn get_bool(vals: &[(String, String)], key: &str) -> Option<bool> {
-    vals.iter()
-        .find(|(k, _)| k == key)
-        .and_then(|(_, v)| v.parse().ok())
+/// Sao lưu `macros.txt` thành `macros.txt.bak` nếu `macros.txt` đã tồn tại.
+pub fn backup_macros_if_exists() -> Result<(), String> {
+    let dir = config_dir().ok_or_else(|| "Không xác định được thư mục APPDATA".to_string())?;
+    backup_macros_if_exists_in_dir(&dir)
 }
 
-/// Phân tích mảng JSON chuỗi kiểu `["a.exe", "b.exe"]`
-fn parse_string_array(s: &str) -> Vec<String> {
-    let s = s.trim();
-    let s = s.strip_prefix('[').unwrap_or(s);
-    let s = s.strip_suffix(']').unwrap_or(s);
-    s.split(',')
-        .map(|item| item.trim().trim_matches('"').to_string())
-        .filter(|item| !item.is_empty())
-        .collect()
+pub fn backup_macros_if_exists_in_dir(dir: &Path) -> Result<(), String> {
+    let macros_path = dir.join("macros.txt");
+    if !macros_path.exists() {
+        return Ok(());
+    }
+    let bytes = fs::read(&macros_path)
+        .map_err(|e| format!("Không thể đọc macros.txt để sao lưu: {e}"))?;
+    write_atomic(&dir.join("macros.txt.bak"), &bytes)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Mutex;
+
+    static TEST_GUARD: Mutex<()> = Mutex::new(());
+    static TEST_SEQ: AtomicUsize = AtomicUsize::new(0);
+
+    fn with_temp_env<F: FnOnce(&Path)>(f: F) {
+        let _guard = TEST_GUARD.lock().unwrap_or_else(|e| e.into_inner());
+        {
+            let mut eng = crate::ENGINE.lock().unwrap_or_else(|e| e.into_inner());
+            *eng = Some(crate::EngineState::new());
+        }
+        {
+            if let Ok(mut hk) = crate::hotkey::HOTKEY_SETTINGS.lock() {
+                *hk = crate::hotkey::HotkeySettings::default();
+            }
+            if let Ok(mut list) = crate::blacklist::BLACKLIST.lock() {
+                list.clear();
+            }
+            crate::app_charset::from_json("{}");
+        }
+        let seq = TEST_SEQ.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "vnkey-config-test-{}-{}",
+            std::process::id(),
+            seq
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        f(&dir);
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn test_legacy_admin_key_ignored() {
-        let admin_key = concat!("run_as", "_admin");
-        let legacy = format!("{{\n  \"input_method\": 2,\n  \"{admin_key}\": true\n}}\n");
-        let vals = parse_json(&legacy);
-        assert_eq!(get_i32(&vals, "input_method"), Some(2));
-        // Ensure serialized JSON format no longer includes the legacy admin key
-        assert!(!format_config_json(0, 1, true, true, true, false, false, false, "[]", 20, 1, 0, 0, 0, 0, "[]", "[]", "{}").contains(admin_key));
+        with_temp_env(|dir| {
+            let admin_key = concat!("run_as", "_admin");
+            let legacy = format!("{{\n  \"input_method\": 2,\n  \"{admin_key}\": true\n}}\n");
+            fs::write(dir.join("config.json"), &legacy).unwrap();
+            load_from_dir(dir);
+            let eng = crate::ENGINE.lock().unwrap();
+            assert_eq!(eng.as_ref().unwrap().input_method, 2);
+            let serialized = fs::read_to_string(dir.join("config.json")).unwrap();
+            assert!(!serialized.contains(admin_key));
+        });
+    }
+
+    #[test]
+    fn test_migrate_legacy_config_json() {
+        with_temp_env(|dir| {
+            let admin_key = concat!("run_as", "_admin");
+            let legacy_json = format!(
+                r#"{{
+  "input_method": 0,
+  "output_charset": 1,
+  "viet_mode": false,
+  "spell_check": true,
+  "free_marking": true,
+  "modern_style": true,
+  "ede_mode": false,
+  "macro_enabled": true,
+  "{admin_key}": true,
+  "macros": [{{"key": "q", "value": "say \"hi\""}}],
+  "conv_from": 20,
+  "conv_to": 1,
+  "toggle_vk": 0,
+  "toggle_mods": 0,
+  "conv_hotkey_vk": 66,
+  "conv_hotkey_mod": 2,
+  "cs_hotkeys": [{{"k": "cs", "cs": 20, "vk": 65, "mods": 3}}],
+  "blacklist": ["notepad.exe", "cmd.exe"],
+  "app_charsets": {{"word.exe": 1}}
+}}"#
+            );
+            fs::write(dir.join("config.json"), &legacy_json).unwrap();
+
+            load_from_dir(dir);
+
+            assert!(dir.join("config.json.bak").exists());
+            assert_eq!(fs::read_to_string(dir.join("config.json.bak")).unwrap(), legacy_json);
+            assert!(dir.join("macros.txt").exists());
+
+            let rewritten = fs::read_to_string(dir.join("config.json")).unwrap();
+            assert!(!rewritten.contains("\"macros\""));
+            assert!(!rewritten.contains(admin_key));
+            let val: serde_json::Value = serde_json::from_str(&rewritten).unwrap();
+            assert_eq!(val["viet_mode"], serde_json::Value::Bool(false));
+            assert_eq!(val["macro_enabled"], serde_json::Value::Bool(true));
+
+            let eng = crate::ENGINE.lock().unwrap();
+            let s = eng.as_ref().unwrap();
+            assert!(!s.viet_mode);
+            assert!(s.macro_enabled);
+            assert!(!s.engine.options.auto_non_vn_restore);
+            assert_eq!(s.engine.macro_table.lookup("q"), Some("say \"hi\""));
+        });
+    }
+
+    #[test]
+    fn test_migrate_empty_macros_strips_key_without_creating_macros_txt() {
+        with_temp_env(|dir| {
+            let admin_key = concat!("run_as", "_admin");
+            let legacy_json = format!(
+                r#"{{
+  "viet_mode": true,
+  "{admin_key}": false,
+  "macros": []
+}}"#
+            );
+            fs::write(dir.join("config.json"), &legacy_json).unwrap();
+
+            load_from_dir(dir);
+
+            assert!(dir.join("config.json.bak").exists());
+            assert!(!dir.join("macros.txt").exists());
+            let rewritten = fs::read_to_string(dir.join("config.json")).unwrap();
+            assert!(!rewritten.contains("\"macros\""));
+            assert!(!rewritten.contains(admin_key));
+        });
+    }
+
+    #[test]
+    fn test_save_to_dir_does_not_overwrite_macros_txt() {
+        with_temp_env(|dir| {
+            let sentinel = b"\xef\xbb\xbf<<custom>>\nabc||def\n".to_vec();
+            fs::write(dir.join("macros.txt"), &sentinel).unwrap();
+
+            save_to_dir(dir);
+
+            assert_eq!(fs::read(dir.join("macros.txt")).unwrap(), sentinel);
+            let cfg = fs::read_to_string(dir.join("config.json")).unwrap();
+            assert!(!cfg.contains("\"macros\""));
+            let parsed: serde_json::Value = serde_json::from_str(&cfg).unwrap();
+            assert!(parsed.get("viet_mode").is_some());
+        });
+    }
+
+    #[test]
+    fn test_save_macros_to_dir_atomic_evkey_format() {
+        with_temp_env(|dir| {
+            {
+                let mut eng = crate::ENGINE.lock().unwrap();
+                let s = eng.as_mut().unwrap();
+                assert!(s.engine.macro_table.add("tphcm", "Thành phố Hồ Chí Minh"));
+            }
+
+            save_macros_to_dir(dir).unwrap();
+
+            let bytes = fs::read(dir.join("macros.txt")).unwrap();
+            let text = decode_evkey_bytes(&bytes).unwrap();
+            let mut reloaded = MacroTable::new();
+            let stats = reloaded.load_from_evkey(&text);
+            assert_eq!(stats.imported, 1);
+            assert_eq!(reloaded.lookup("tphcm"), Some("Thành phố Hồ Chí Minh"));
+
+            let leftovers: Vec<_> = fs::read_dir(dir)
+                .unwrap()
+                .filter_map(|e| e.ok())
+                .filter(|e| e.file_name().to_string_lossy().contains(".tmp"))
+                .collect();
+            assert!(leftovers.is_empty());
+
+            // Kiểm tra backup_macros_if_exists_in_dir
+            backup_macros_if_exists_in_dir(dir).unwrap();
+            assert_eq!(fs::read(dir.join("macros.txt.bak")).unwrap(), bytes);
+        });
+    }
+
+    #[test]
+    fn test_backup_macros_skipped_when_missing() {
+        with_temp_env(|dir| {
+            backup_macros_if_exists_in_dir(dir).unwrap();
+            assert!(!dir.join("macros.txt.bak").exists());
+        });
     }
 }

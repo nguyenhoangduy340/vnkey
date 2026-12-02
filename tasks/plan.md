@@ -59,7 +59,7 @@ See [tasks/todo.md](todo.md) for detailed acceptance criteria, verification comm
 - [x] All existing + new `vnkey-engine` tests (including `evkmacro.txt` categories, `T2`/`Mãi2`, triggers, and `wwin`) pass
 
 ### Phase 3: Windows Persistence, Hook Triggers & `Gõ tắt` UI (`vnkey-windows`)
-- [ ] Task 6: Migrate `config.rs` to `serde_json`, add atomic `macros.txt` persistence/migration, and set `auto_non_vn_restore: false`
+- [x] Task 6: Migrate `config.rs` to `serde_json`, add atomic `macros.txt` persistence/migration, and set `auto_non_vn_restore: false`
 - [ ] Task 7: Route `VK_RETURN` & `VK_TAB` macro triggers in `hook.rs` (`viet_mode` & `!shift` guarded)
 - [ ] Task 8: Upgrade `Gõ tắt` WebView2 UI (search, pagination, incremental IPC, `vi_key` guard) and native Win32 Import/Export
 
