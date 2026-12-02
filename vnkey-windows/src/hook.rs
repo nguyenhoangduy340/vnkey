@@ -368,12 +368,12 @@ unsafe extern "system" fn ll_keyboard_proc(
 
     let vk = kb.vkCode;
 
-    // Xử lý phím đặc biệt: reset engine khi Enter, Escape, Tab; soft reset khi Space
+    // Xử lý phím đặc biệt: reset engine khi Escape; kiểm tra macro (Việt + macro bật) với Enter/Tab/Space.
     // Console apps: native pass-through (call_next).
     // GUI apps (VMware/RDP): inject qua SendInput để tránh lệch luồng
     // giữa native và KEYEVENTF_UNICODE khiến hook bị chết.
     match VIRTUAL_KEY(vk as u16) {
-        VK_RETURN | VK_ESCAPE | VK_TAB => {
+        VK_ESCAPE => {
             if let Ok(mut guard) = ENGINE.try_lock() {
                 if let Some(state) = guard.as_mut() {
                     state.engine.reset();
@@ -382,15 +382,58 @@ unsafe extern "system" fn ll_keyboard_proc(
             if crate::send::is_using_vk_back() {
                 return call_next(code, wparam, lparam);
             }
-            crate::send::send_key(VIRTUAL_KEY(vk as u16));
+            crate::send::send_key(VK_ESCAPE);
+            crate::dlog_elapsed!(hook_start, "HOOK_TOTAL");
+            return block_key(vk);
+        }
+        VK_RETURN | VK_TAB => {
+            let key_vk = VIRTUAL_KEY(vk as u16);
+            let trigger_code = if key_vk == VK_RETURN { 0x0D } else { 0x09 };
+            if let Ok(mut guard) = ENGINE.try_lock() {
+                if let Some(state) = guard.as_mut() {
+                    if should_expand_trigger(
+                        key_vk,
+                        state.viet_mode,
+                        state.macro_enabled,
+                        !state.engine.macro_table.is_empty(),
+                        ctrl || alt || win,
+                        shift,
+                    ) {
+                        state.sync_options();
+                        let result = state.engine.process(trigger_code);
+                        if result.processed && (result.backspaces > 0 || !result.output.is_empty()) {
+                            let utf8_text = String::from_utf8_lossy(&result.output).to_string();
+                            let effective_cs = crate::app_charset::get_current_app_charset()
+                                .unwrap_or(state.output_charset);
+                            let (text, raw_bytes) = convert_output(&utf8_text, effective_cs);
+                            drop(guard);
+                            crate::send::send_output(result.backspaces, &text, raw_bytes.as_deref());
+                        }
+                    } else {
+                        state.engine.reset();
+                    }
+                }
+            }
+            // Luôn gửi phím Enter/Tab thật SAU send_output() (nếu có)
+            if crate::send::is_using_vk_back() {
+                return call_next(code, wparam, lparam);
+            }
+            crate::send::send_key(key_vk);
             crate::dlog_elapsed!(hook_start, "HOOK_TOTAL");
             return block_key(vk);
         }
         VK_SPACE => {
             if let Ok(mut guard) = ENGINE.try_lock() {
                 if let Some(state) = guard.as_mut() {
-                    // Khi macro bật: gọi process(0x20) để engine kiểm tra macro expansion
-                    if state.macro_enabled && !state.engine.macro_table.is_empty() {
+                    // Khi ở chế độ Tiếng Việt + macro bật: gọi process(0x20) để engine kiểm tra macro expansion
+                    if should_expand_trigger(
+                        VK_SPACE,
+                        state.viet_mode,
+                        state.macro_enabled,
+                        !state.engine.macro_table.is_empty(),
+                        ctrl || alt || win,
+                        shift,
+                    ) {
                         state.sync_options();
                         let result = state.engine.process(0x20);
                         if result.processed && (result.backspaces > 0 || !result.output.is_empty()) {
@@ -405,7 +448,7 @@ unsafe extern "system" fn ll_keyboard_proc(
                         }
                         // Không khớp macro — process() đã gọi soft_reset() bên trong
                     } else {
-                        // Macro tắt: soft reset như cũ
+                        // Macro tắt hoặc English mode: soft reset như cũ
                         state.engine.soft_reset();
                     }
                 }
@@ -629,4 +672,89 @@ unsafe extern "system" fn ll_mouse_proc(
         }
     }
     CallNextHookEx(get_mouse_hook(), code, wparam, lparam)
+}
+
+fn should_expand_trigger(
+    vk: VIRTUAL_KEY,
+    viet_mode: bool,
+    macro_enabled: bool,
+    has_macros: bool,
+    has_ctrl_alt_win: bool,
+    shift: bool,
+) -> bool {
+    if !(viet_mode && macro_enabled && has_macros) || has_ctrl_alt_win {
+        return false;
+    }
+    match vk {
+        VK_SPACE => true,
+        VK_RETURN | VK_TAB => !shift,
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_should_expand_trigger_gates() {
+        // Space/Enter/Tab expand only when viet_mode && macro_enabled && has_macros && clean modifiers
+        assert!(should_expand_trigger(VK_SPACE, true, true, true, false, false));
+        assert!(should_expand_trigger(VK_RETURN, true, true, true, false, false));
+        assert!(should_expand_trigger(VK_TAB, true, true, true, false, false));
+
+        // English mode (viet_mode == false) must NEVER expand
+        assert!(!should_expand_trigger(VK_SPACE, false, true, true, false, false));
+        assert!(!should_expand_trigger(VK_RETURN, false, true, true, false, false));
+        assert!(!should_expand_trigger(VK_TAB, false, true, true, false, false));
+
+        // Macro disabled or empty table
+        assert!(!should_expand_trigger(VK_RETURN, true, false, true, false, false));
+        assert!(!should_expand_trigger(VK_RETURN, true, true, false, false, false));
+
+        // Shift+Enter / Shift+Tab must NEVER expand
+        assert!(!should_expand_trigger(VK_RETURN, true, true, true, false, true));
+        assert!(!should_expand_trigger(VK_TAB, true, true, true, false, true));
+
+        // Ctrl/Alt/Win never expand
+        assert!(!should_expand_trigger(VK_RETURN, true, true, true, true, false));
+        assert!(!should_expand_trigger(VK_TAB, true, true, true, true, false));
+        assert!(!should_expand_trigger(VK_SPACE, true, true, true, true, false));
+
+        // Escape never expands
+        assert!(!should_expand_trigger(VK_ESCAPE, true, true, true, false, false));
+    }
+
+    #[test]
+    fn test_enter_tab_trigger_sequence_and_non_macro_hard_reset() {
+        let mut state = crate::EngineState::new();
+        state.macro_enabled = true;
+        state.sync_options();
+        assert!(state.engine.macro_table.add("vn", "Việt Nam"));
+
+        for ch in "vn".chars() {
+            let _ = state.engine.process(ch as u32);
+        }
+        assert!(should_expand_trigger(
+            VK_RETURN,
+            state.viet_mode,
+            state.macro_enabled,
+            !state.engine.macro_table.is_empty(),
+            false,
+            false
+        ));
+        let res = state.engine.process(0x0D);
+        assert!(res.processed);
+        assert_eq!(res.backspaces, 2);
+        assert_eq!(String::from_utf8_lossy(&res.output), "Việt Nam");
+
+        // Non-macro word + Enter -> hard reset (backspace afterward does not restore)
+        for ch in "abc".chars() {
+            let _ = state.engine.process(ch as u32);
+        }
+        let non_macro = state.engine.process(0x0D);
+        assert!(!non_macro.processed);
+        let bs = state.engine.process_backspace();
+        assert!(!bs.processed);
+    }
 }

@@ -140,14 +140,14 @@ Revision note: *(updated after dual agent review — added `bench_` command, per
 ### Task 7: Route `VK_RETURN` & `VK_TAB` macro triggers in `hook.rs` (`viet_mode` & `!shift` guarded)
 **Description:** Update `vnkey-windows/src/hook.rs` so `VK_SPACE`, `VK_RETURN`, and `VK_TAB` macro expansion is gated on `state.viet_mode && state.macro_enabled && !state.engine.macro_table.is_empty()` (plus `!ctrl && !alt && !win && !shift` for `VK_RETURN`/`VK_TAB`) *(updated after dual agent review)*, keeping `VK_ESCAPE` hard-reset-only. On Enter/Tab macro match, call `send_output()` first and emit the real `VK_RETURN`/`VK_TAB` via `send_key()` (or `call_next` when `is_using_vk_back()`) strictly *after* `send_output()`; on non-match, `engine.process()` hard-resets and the key passes through/sends normally.
 **Acceptance criteria:**
-- [ ] Macros never expand on Space, punctuation, Enter, or Tab when `viet_mode == false` (English mode).
-- [ ] Enter and Tab expand macros when `viet_mode == true && !ctrl && !alt && !win && !shift`, delivering replacement text before the Enter/Tab action *(updated after dual agent review)*.
-- [ ] `Shift+Enter` and `Shift+Tab` never trigger macro expansion and preserve Shift state; `Escape` never expands.
-- [ ] Non-macro Enter/Tab performs a hard reset (Backspace afterward does not restore the prior word).
+- [x] Macros never expand on Space, punctuation, Enter, or Tab when `viet_mode == false` (English mode).
+- [x] Enter and Tab expand macros when `viet_mode == true && !ctrl && !alt && !win && !shift`, delivering replacement text before the Enter/Tab action *(updated after dual agent review)*.
+- [x] `Shift+Enter` and `Shift+Tab` never trigger macro expansion and preserve Shift state; `Escape` never expands.
+- [x] Non-macro Enter/Tab performs a hard reset (Backspace afterward does not restore the prior word).
 **Verification:**
-- [ ] Tests pass: `cargo test --manifest-path vnkey-engine/Cargo.toml` and `cargo test --manifest-path vnkey-windows/Cargo.toml` *(updated after dual agent review)*
-- [ ] Build succeeds: `cargo build --release --manifest-path vnkey-windows/Cargo.toml` and `cargo check --manifest-path vnkey-windows/Cargo.toml --features debug_hook` *(updated after dual agent review)*
-- [ ] Lint clean: `cargo clippy --manifest-path vnkey-windows/Cargo.toml --all-targets` and with `--features debug_hook` *(updated after dual agent review)*
+- [x] Tests pass: `cargo test --manifest-path vnkey-engine/Cargo.toml` and `cargo test --manifest-path vnkey-windows/Cargo.toml` *(updated after dual agent review)*
+- [x] Build succeeds: `cargo build --release --manifest-path vnkey-windows/Cargo.toml` and `cargo check --manifest-path vnkey-windows/Cargo.toml --features debug_hook` *(updated after dual agent review)*
+- [x] Lint clean: `cargo clippy --manifest-path vnkey-windows/Cargo.toml --all-targets` and with `--features debug_hook` *(updated after dual agent review)*
 - [ ] Manual check: verify Enter/Tab expansion, `Shift+Enter` newline in chat/browser, and English-mode pass-through.
 **Dependencies:** Task 3, Task 5
 **Files likely touched:**
