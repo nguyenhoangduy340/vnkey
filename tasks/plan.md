@@ -53,10 +53,10 @@ See [tasks/todo.md](todo.md) for detailed acceptance criteria, verification comm
 
 ### Phase 2: Core Auto-Text Engine (`vnkey-engine`)
 - [x] Task 4: Upgrade `MacroTable` to 2,048 cap, EVKey `||` parser/serializer, and `lookup_lower`
-- [ ] Task 5: Upgrade `Engine` rendered-char macro expansion, capitalization matrix, triggers, and multi-byte backspaces
+- [x] Task 5: Upgrade `Engine` rendered-char macro expansion, capitalization matrix, triggers, and multi-byte backspaces
 
 ### Checkpoint 2: Engine Parity & New Macro Behavior
-- [ ] All existing + new `vnkey-engine` tests (including `evkmacro.txt` categories, `T2`/`Mãi2`, triggers, and `wwin`) pass
+- [x] All existing + new `vnkey-engine` tests (including `evkmacro.txt` categories, `T2`/`Mãi2`, triggers, and `wwin`) pass
 
 ### Phase 3: Windows Persistence, Hook Triggers & `Gõ tắt` UI (`vnkey-windows`)
 - [ ] Task 6: Migrate `config.rs` to `serde_json`, add atomic `macros.txt` persistence/migration, and set `auto_non_vn_restore: false`

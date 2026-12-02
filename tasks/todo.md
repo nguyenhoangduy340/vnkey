@@ -98,15 +98,15 @@ Revision note: *(updated after dual agent review — added `bench_` command, per
 ### Task 5: Upgrade `Engine` rendered-char macro matching, capitalization matrix, triggers, and multi-byte backspaces
 **Description:** Update `vnkey-engine/src/engine.rs` so `try_macro_expand()` checks `self.viet_key` (Vietnamese mode only), builds the candidate key from rendered on-screen characters (`vn_sym_to_char` or `char::from_u32(entry.key_code)`) in a reusable scratch buffer, uses `MacroTable::lookup_lower()`, applies the digit-safe capitalization matrix (`K`→`Không`, `Bc`/`T2`/`Mãi2`→first letter upper, `BC`/`bC`/`1M`/`7Bai`→ALL CAPS), sets `self.change_pos = word_start` and `self.backs` before `get_backspaces_for_multi_byte()`, omits `\r`/`\t` from Unicode `output`, excludes `0x1B` (Escape), and performs hard `reset()` (not `soft_reset()`) for non-macro `CharType::Reset` keys `!= 0x20`.
 **Acceptance criteria:**
-- [ ] Macros never expand when `viet_key == false`.
-- [ ] With `auto_non_vn_restore = false`: `ae`, `1m`, `t2`–`t7`, `cđ`, `gđ`, `vđ`, `xđ`, `svđ`, `đc`→`địa chỉ`, `dc`→`được`, `ảh`→`ảnh hưởng`, `mãi2`→`mãi mãi`, `luôn2`→`luôn luôn`, `vess`→`vệ sinh` (`ves`→`vé`), `oss`→`Outsystems` (`os`→`ó`), `messs`→`Messenger`, `wwin`→`windows` all pass *(updated after dual agent review)*.
-- [ ] Capitalization matrix passes for `k`/`K`, `bc`/`Bc`/`BC`/`bC`, `1m`/`1M`, `t2`/`T2`, `mãi2`/`Mãi2`, `đ2c2`/`Đ2c2`, `7bai`/`7Bai`, `đc`/`Đc`/`ĐC`, `vn`/`Vn`/`VN`, `ip`/`Ip` (`IPhone`)/`IP` *(updated after dual agent review)*.
-- [ ] Space, `WORD_BREAK_SYMS` punctuation (excluding Telex `MapChar` `[`/`]`/`{`/`}`), `\r`, and `\t` trigger expansion; `\r`/`\t` are omitted from `output`; `0x1B` never expands; non-macro `\r`/`\t`/`0x1B` performs hard `reset()` while Space keeps `soft_reset()` *(updated after dual agent review)*.
-- [ ] Multi-byte `backspaces_bytes` is computed accurately (`self.change_pos = word_start` and `self.backs` set before `get_backspaces_for_multi_byte()`) for non-UTF-8 charsets *(updated after dual agent review)*.
-- [ ] All pre-existing `vnkey-engine/tests/integration.rs` tests pass unchanged (`test_telex_w_non_vn_guard`, `test_backspace_after_space_restores`, etc.).
+- [x] Macros never expand when `viet_key == false`.
+- [x] With `auto_non_vn_restore = false`: `ae`, `1m`, `t2`–`t7`, `cđ`, `gđ`, `vđ`, `xđ`, `svđ`, `đc`→`địa chỉ`, `dc`→`được`, `ảh`→`ảnh hưởng`, `mãi2`→`mãi mãi`, `luôn2`→`luôn luôn`, `vess`→`vệ sinh` (`ves`→`vé`), `oss`→`Outsystems` (`os`→`ó`), `messs`→`Messenger`, `wwin`→`windows` all pass *(updated after dual agent review)*.
+- [x] Capitalization matrix passes for `k`/`K`, `bc`/`Bc`/`BC`/`bC`, `1m`/`1M`, `t2`/`T2`, `mãi2`/`Mãi2`, `đ2c2`/`Đ2c2`, `7bai`/`7Bai`, `đc`/`Đc`/`ĐC`, `vn`/`Vn`/`VN`, `ip`/`Ip` (`IPhone`)/`IP` *(updated after dual agent review)*.
+- [x] Space, `WORD_BREAK_SYMS` punctuation (excluding Telex `MapChar` `[`/`]`/`{`/`}`), `\r`, and `\t` trigger expansion; `\r`/`\t` are omitted from `output`; `0x1B` never expands; non-macro `\r`/`\t`/`0x1B` performs hard `reset()` while Space keeps `soft_reset()` *(updated after dual agent review)*.
+- [x] Multi-byte `backspaces_bytes` is computed accurately (`self.change_pos = word_start` and `self.backs` set before `get_backspaces_for_multi_byte()`) for non-UTF-8 charsets *(updated after dual agent review)*.
+- [x] All pre-existing `vnkey-engine/tests/integration.rs` tests pass unchanged (`test_telex_w_non_vn_guard`, `test_backspace_after_space_restores`, etc.).
 **Verification:**
-- [ ] Tests pass: `cargo test --manifest-path vnkey-engine/Cargo.toml`
-- [ ] Lint clean: `cargo clippy --manifest-path vnkey-engine/Cargo.toml --all-targets`
+- [x] Tests pass: `cargo test --manifest-path vnkey-engine/Cargo.toml`
+- [x] Lint clean on `engine.rs` & `macro_table.rs` (`cargo clippy --manifest-path vnkey-engine/Cargo.toml --all-targets -- -A clippy::not_unsafe_ptr_arg_deref`; pre-existing `ffi.rs` raw-ptr lints untouched)
 **Dependencies:** Task 4
 **Files likely touched:**
 - `vnkey-engine/src/engine.rs`
@@ -114,8 +114,8 @@ Revision note: *(updated after dual agent review — added `bench_` command, per
 **Estimated scope:** S (2 files)
 
 ### Checkpoint 2: After Tasks 4–5
-- [ ] `cargo test --manifest-path vnkey-engine/Cargo.toml` passes all existing and new macro/trigger/casing tests
-- [ ] `vnkey-engine/src/ffi.rs` signatures unchanged
+- [x] `cargo test --manifest-path vnkey-engine/Cargo.toml` passes all existing and new macro/trigger/casing tests
+- [x] `vnkey-engine/src/ffi.rs` signatures unchanged
 
 ---
 

@@ -12,31 +12,31 @@ const MAX_BUFFER: usize = 128;
 /// Kiểu hoa/thường của từ viết tắt
 enum CaseType {
     AllLower,   // "bc" → báo cáo
-    FirstUpper, // "Bc" → Báo Cáo
-    AllUpper,   // "BC" → BÁO CÁO
+    FirstUpper, // "K" → Không, "Bc" → Báo cáo, "T2" → Thứ hai
+    AllUpper,   // "BC" / "bC" / "1M" → BÁO CÁO
 }
 
 fn detect_case(s: &str) -> CaseType {
     let mut first_upper = false;
-    let mut all_upper = true;
+    let mut upper_count = 0usize;
     for (i, ch) in s.chars().enumerate() {
-        if i == 0 && ch.is_uppercase() {
-            first_upper = true;
-        }
-        if ch.is_lowercase() {
-            all_upper = false;
+        if ch.is_uppercase() {
+            if i == 0 {
+                first_upper = true;
+            }
+            upper_count += 1;
         }
     }
-    if all_upper && first_upper {
-        CaseType::AllUpper
-    } else if first_upper {
+    if upper_count == 0 {
+        CaseType::AllLower
+    } else if upper_count == 1 && first_upper {
         CaseType::FirstUpper
     } else {
-        CaseType::AllLower
+        CaseType::AllUpper
     }
 }
 
-fn capitalize_words(s: &str) -> String {
+fn capitalize_first_letter(s: &str) -> String {
     let mut result = String::with_capacity(s.len());
     let mut cap_next = true;
     for ch in s.chars() {
@@ -47,9 +47,6 @@ fn capitalize_words(s: &str) -> String {
             cap_next = false;
         } else {
             result.push(ch);
-            if ch == ' ' {
-                cap_next = true;
-            }
         }
     }
     result
@@ -151,6 +148,10 @@ pub struct Engine {
     prev_output: Vec<u8>,
     prev_change_start: usize,
 
+    /// Bộ đệm tái sử dụng khi đối chiếu macro theo ký tự hiển thị (tránh cấp phát hot-path)
+    macro_scratch: String,
+    macro_lower_scratch: String,
+
     pub input: InputProcessor,
     pub options: Options,
     pub viet_key: bool,
@@ -179,6 +180,9 @@ impl Engine {
 
             prev_output: Vec::new(),
             prev_change_start: 0,
+
+            macro_scratch: String::with_capacity(64),
+            macro_lower_scratch: String::with_capacity(64),
 
             input: InputProcessor::new(),
             options: Options::default(),
@@ -282,11 +286,13 @@ impl Engine {
 
         let ev = self.input.key_code_to_event(key_code);
 
-        // Kiểm tra macro: khi nhận được word break hoặc reset,
-        // kiểm tra từ vừa gõ có khớp macro không
-        if self.options.macro_enabled
+        // Kiểm tra macro (chỉ trong chế độ Tiếng Việt, bỏ qua Escape 0x1B):
+        // khi nhận được word break hoặc reset, đối chiếu theo ký tự hiển thị
+        if self.viet_key
+            && self.options.macro_enabled
             && !self.macro_table.is_empty()
             && prev_current >= 0
+            && key_code != 0x1B
             && (ev.ch_type == CharType::WordBreak || ev.ch_type == CharType::Reset)
         {
             if let Some(result) = self.try_macro_expand(prev_current, key_code) {
@@ -597,62 +603,70 @@ impl Engine {
         }
     }
 
-    /// Kiểm tra macro: trích xuất từ vừa gõ, tra trong macro_table.
+    /// Kiểm tra macro: ghép chuỗi ký tự hiển thị từ buffer, tra trong macro_table.
     /// Nếu khớp, trả về ProcessResult với backspaces xóa từ cũ + output là expansion.
-    /// Quy tắc hoa/thường: bc→báo cáo, Bc→Báo Cáo, BC→BÁO CÁO.
+    /// Quy tắc hoa/thường: bc→báo cáo, K→Không, Bc/T2→Báo cáo/Thứ hai, BC/bC/1M→BÁO CÁO.
     fn try_macro_expand(&mut self, prev_current: i32, trigger_key: u32) -> Option<ProcessResult> {
-        // Trích xuất phím gốc đã gõ (từ key_strokes)
-        let mut typed = String::new();
-        // key_current trỏ tới phím cuối cùng trước trigger
-        // prev_current là current trước dispatch
         // Lùi tìm đầu từ trong buffer
         let mut word_start = prev_current;
         while word_start > 0 && self.buf(word_start - 1).form != WordForm::Empty {
             word_start -= 1;
         }
 
-        // Đếm ký tự trên screen (UTF-8 chars) từ word_start đến prev_current
+        // Đếm ký tự trên màn hình từ word_start đến prev_current
         let on_screen_chars = (prev_current - word_start + 1) as usize;
 
-        // Thu thập phím gõ gốc
+        // Thu thập ký tự hiển thị vào scratch buffer tái sử dụng (không cấp phát heap)
+        self.macro_scratch.clear();
+        self.macro_lower_scratch.clear();
         for i in word_start..=prev_current {
-            let kc = self.buffer[i as usize].key_code;
-            if let Some(ch) = char::from_u32(kc) {
-                typed.push(ch);
+            let entry = &self.buffer[i as usize];
+            let ch_opt = if entry.vn_sym != VnLexiName::NonVnChar {
+                Some(vn_sym_to_char(entry.vn_sym, entry.tone, entry.caps))
+            } else {
+                char::from_u32(entry.key_code)
+            };
+            if let Some(ch) = ch_opt {
+                self.macro_scratch.push(ch);
+                for lc in ch.to_lowercase() {
+                    self.macro_lower_scratch.push(lc);
+                }
             }
         }
 
-        if typed.is_empty() {
+        if self.macro_scratch.is_empty() {
             return None;
         }
 
-        // Tra macro (không phân biệt hoa/thường)
-        let expansion = self.macro_table.lookup(&typed)?.to_string();
+        // Tra macro (không phân biệt hoa/thường, không cấp phát)
+        let expansion = self.macro_table.lookup_lower(&self.macro_lower_scratch)?.to_string();
 
-        // Xác định kiểu viết hoa
-        let case_type = detect_case(&typed);
+        // Xác định kiểu viết hoa theo ma trận quy tắc
+        let case_type = detect_case(&self.macro_scratch);
         let adjusted = match case_type {
             CaseType::AllLower => expansion,
-            CaseType::FirstUpper => capitalize_words(&expansion),
+            CaseType::FirstUpper => capitalize_first_letter(&expansion),
             CaseType::AllUpper => expansion.to_uppercase(),
         };
 
-        // Tính backspaces: xóa toàn bộ từ đã gõ
+        // Tính backspaces (ký tự và byte đa-byte) trước khi reset
         let backspaces = on_screen_chars;
+        self.change_pos = word_start;
+        self.backs = backspaces;
+        let backspaces_bytes = self.get_backspaces_for_multi_byte();
 
         // Reset engine state
         self.reset();
 
-        // Đầu ra: expansion UTF-8
+        // Đầu ra: expansion UTF-8 (không ghi \r/\t vào Unicode output)
         let mut output = adjusted.into_bytes();
-        // Thêm trigger key (dấu cách / dấu chấm câu) vào cuối
-        if trigger_key >= 0x20 && trigger_key < 0x80 {
+        if (0x20..0x80).contains(&trigger_key) {
             output.push(trigger_key as u8);
         }
 
         Some(ProcessResult {
             backspaces,
-            backspaces_bytes: 0,
+            backspaces_bytes,
             output,
             out_type: OutputType::Char,
             processed: true,
@@ -770,7 +784,11 @@ impl Engine {
     fn process_append(&mut self, ev: KeyEvent) -> bool {
         match ev.ch_type {
             CharType::Reset => {
-                self.soft_reset();
+                if ev.key_code == 0x20 {
+                    self.soft_reset();
+                } else {
+                    self.reset();
+                }
                 false
             }
             CharType::WordBreak => {

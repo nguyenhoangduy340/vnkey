@@ -555,4 +555,190 @@ mod tests {
         // "cow" → "cơ" (valid Vietnamese = rice/opportunity)
         assert_eq!(type_word(&mut engine, "cow"), "cơ");
     }
+
+    fn setup_macro_engine() -> Engine {
+        let mut engine = Engine::new();
+        engine.set_input_method(InputMethod::Telex);
+        engine.set_viet_mode(true);
+        engine.options.auto_non_vn_restore = false;
+        engine.options.macro_enabled = true;
+        let entries = [
+            ("k", "không"),
+            ("bc", "báo cáo"),
+            ("ae", "anh em"),
+            ("1m", "một mình"),
+            ("t2", "thứ hai"),
+            ("t3", "thứ ba"),
+            ("t4", "thứ tư"),
+            ("t5", "thứ năm"),
+            ("t6", "thứ sáu"),
+            ("t7", "thứ bảy"),
+            ("cđ", "cao đẳng"),
+            ("gđ", "gia đình"),
+            ("vđ", "vấn đề"),
+            ("xđ", "xác định"),
+            ("svđ", "sân vận động"),
+            ("đc", "địa chỉ"),
+            ("dc", "được"),
+            ("ảh", "ảnh hưởng"),
+            ("mãi2", "mãi mãi"),
+            ("luôn2", "luôn luôn"),
+            ("ves", "vệ sinh"),
+            ("os", "Outsystems"),
+            ("mess", "Messenger"),
+            ("win", "windows"),
+            ("đ2c2", "đường đường chính chính"),
+            ("7bai", "thất bại"),
+            ("vn", "Việt Nam"),
+            ("ip", "iPhone"),
+        ];
+        for (k, v) in entries {
+            assert!(engine.macro_table.add(k, v));
+        }
+        engine
+    }
+
+    #[test]
+    fn test_macro_evkmacro_categories_and_english_mode() {
+        let mut engine = setup_macro_engine();
+
+        // Pure ASCII, digits, đ-keys vs ASCII d-keys, accented keys
+        assert_eq!(type_word(&mut engine, "ae "), "anh em ");
+        assert_eq!(type_word(&mut engine, "1m "), "một mình ");
+        assert_eq!(type_word(&mut engine, "t2 "), "thứ hai ");
+        assert_eq!(type_word(&mut engine, "t3 "), "thứ ba ");
+        assert_eq!(type_word(&mut engine, "t4 "), "thứ tư ");
+        assert_eq!(type_word(&mut engine, "t5 "), "thứ năm ");
+        assert_eq!(type_word(&mut engine, "t6 "), "thứ sáu ");
+        assert_eq!(type_word(&mut engine, "t7 "), "thứ bảy ");
+        assert_eq!(type_word(&mut engine, "cdd "), "cao đẳng ");
+        assert_eq!(type_word(&mut engine, "gdd "), "gia đình ");
+        assert_eq!(type_word(&mut engine, "vdd "), "vấn đề ");
+        assert_eq!(type_word(&mut engine, "xdd "), "xác định ");
+        assert_eq!(type_word(&mut engine, "svdd "), "sân vận động ");
+        assert_eq!(type_word(&mut engine, "ddc "), "địa chỉ ");
+        assert_eq!(type_word(&mut engine, "dc "), "được ");
+        assert_eq!(type_word(&mut engine, "arh "), "ảnh hưởng ");
+        assert_eq!(type_word(&mut engine, "maix2 "), "mãi mãi ");
+        assert_eq!(type_word(&mut engine, "luoon2 "), "luôn luôn ");
+        assert_eq!(type_word(&mut engine, "wwin "), "windows ");
+
+        // Telex tone-reverted keys vs valid Vietnamese words
+        assert_eq!(type_word(&mut engine, "ves "), "vé ");
+        assert_eq!(type_word(&mut engine, "vess "), "vệ sinh ");
+        assert_eq!(type_word(&mut engine, "os "), "ó ");
+        assert_eq!(type_word(&mut engine, "oss "), "Outsystems ");
+        assert_eq!(type_word(&mut engine, "messs "), "Messenger ");
+
+        // English mode (viet_key == false) must NEVER expand macros
+        engine.set_viet_mode(false);
+        assert_eq!(type_word(&mut engine, "ae "), "ae ");
+        assert_eq!(type_word(&mut engine, "bc "), "bc ");
+    }
+
+    #[test]
+    fn test_macro_capitalization_matrix() {
+        let mut engine = setup_macro_engine();
+
+        // 1-letter key
+        assert_eq!(type_word(&mut engine, "k "), "không ");
+        assert_eq!(type_word(&mut engine, "K "), "Không ");
+
+        // 2+ letter keys
+        assert_eq!(type_word(&mut engine, "bc "), "báo cáo ");
+        assert_eq!(type_word(&mut engine, "Bc "), "Báo cáo ");
+        assert_eq!(type_word(&mut engine, "BC "), "BÁO CÁO ");
+        assert_eq!(type_word(&mut engine, "bC "), "BÁO CÁO ");
+
+        // Digit-containing keys
+        assert_eq!(type_word(&mut engine, "1m "), "một mình ");
+        assert_eq!(type_word(&mut engine, "1M "), "MỘT MÌNH ");
+        assert_eq!(type_word(&mut engine, "t2 "), "thứ hai ");
+        assert_eq!(type_word(&mut engine, "T2 "), "Thứ hai ");
+        assert_eq!(type_word(&mut engine, "maix2 "), "mãi mãi ");
+        assert_eq!(type_word(&mut engine, "Maix2 "), "Mãi mãi ");
+        assert_eq!(type_word(&mut engine, "dd2c2 "), "đường đường chính chính ");
+        assert_eq!(type_word(&mut engine, "Dd2c2 "), "Đường đường chính chính ");
+        assert_eq!(type_word(&mut engine, "7bai "), "thất bại ");
+        assert_eq!(type_word(&mut engine, "7Bai "), "THẤT BẠI ");
+
+        // đ-keys & mixed-case values
+        assert_eq!(type_word(&mut engine, "ddc "), "địa chỉ ");
+        assert_eq!(type_word(&mut engine, "Ddc "), "Địa chỉ ");
+        assert_eq!(type_word(&mut engine, "DDC "), "ĐỊA CHỈ ");
+        assert_eq!(type_word(&mut engine, "vn "), "Việt Nam ");
+        assert_eq!(type_word(&mut engine, "Vn "), "Việt Nam ");
+        assert_eq!(type_word(&mut engine, "VN "), "VIỆT NAM ");
+        assert_eq!(type_word(&mut engine, "ip "), "iPhone ");
+        assert_eq!(type_word(&mut engine, "Ip "), "IPhone ");
+        assert_eq!(type_word(&mut engine, "IP "), "IPHONE ");
+    }
+
+    #[test]
+    fn test_macro_triggers_hard_reset_and_multibyte_backspaces() {
+        let mut engine = setup_macro_engine();
+
+        // Punctuation triggers
+        assert_eq!(type_word(&mut engine, "ae,"), "anh em,");
+        assert_eq!(type_word(&mut engine, "ae."), "anh em.");
+        assert_eq!(type_word(&mut engine, "ae?"), "anh em?");
+        assert_eq!(type_word(&mut engine, "ae!"), "anh em!");
+
+        // Telex MapChar '[' ']' '{' '}' produce ơ/ư rather than triggering macros
+        assert!(engine.macro_table.add("b", "bạn"));
+        assert_eq!(type_word(&mut engine, "b["), "bơ");
+        assert_eq!(type_word(&mut engine, "b]"), "bư");
+
+        // Enter (\r) and Tab (\t) expand macro WITHOUT emitting \r or \t in output
+        for trigger in [0x0Du32, 0x09u32] {
+            engine.reset();
+            let _ = engine.process(b'a' as u32);
+            let _ = engine.process(b'e' as u32);
+            let res = engine.process(trigger);
+            assert!(res.processed);
+            assert_eq!(res.backspaces, 2);
+            assert_eq!(String::from_utf8_lossy(&res.output), "anh em");
+        }
+
+        // Escape (0x1B) NEVER expands macro and performs hard reset
+        engine.reset();
+        let _ = engine.process(b'a' as u32);
+        let _ = engine.process(b'e' as u32);
+        let esc = engine.process(0x1B);
+        assert!(!esc.processed);
+        assert!(!engine.process_backspace().processed);
+
+        // Non-macro Enter/Tab performs hard reset (backspace does NOT restore prior word)
+        for trigger in [0x0Du32, 0x09u32] {
+            engine.reset();
+            let _ = engine.process(b'n' as u32);
+            let _ = engine.process(b'o' as u32);
+            let r = engine.process(trigger);
+            assert!(!r.processed);
+            let bs = engine.process_backspace();
+            assert!(!bs.processed);
+            // Typing 's' after Enter+Backspace must NOT apply sắc to "no"
+            let after = engine.process(b's' as u32);
+            assert!(!after.processed);
+        }
+
+        // Multi-byte backspaces_bytes accuracy for VNI-style 2-byte Vietnamese chars
+        engine.reset();
+        let _ = engine.process(b'a' as u32);
+        let _ = engine.process(b'r' as u32);
+        let _ = engine.process(b'h' as u32);
+        let res_ah = engine.process(b' ' as u32);
+        assert!(res_ah.processed);
+        assert_eq!(res_ah.backspaces, 2);
+        assert_eq!(res_ah.backspaces_bytes, 3); // 'ả' (2 bytes) + 'h' (1 byte)
+
+        engine.reset();
+        for b in b"maix2" {
+            let _ = engine.process(*b as u32);
+        }
+        let res_mai2 = engine.process(b' ' as u32);
+        assert!(res_mai2.processed);
+        assert_eq!(res_mai2.backspaces, 4);
+        assert_eq!(res_mai2.backspaces_bytes, 5); // 'm'(1) + 'ã'(2) + 'i'(1) + '2'(1)
+    }
 }
