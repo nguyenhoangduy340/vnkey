@@ -93,7 +93,7 @@ Revision note: *(updated after dual agent review — added `bench_` command, per
 - `vnkey-engine/src/input.rs`
 - `vnkey-engine/src/macro_table.rs`
 - `vnkey-engine/tests/integration.rs`
-**Estimated scope:** S (2 files)
+**Estimated scope:** M (3 files) *(updated after dual agent review)*
 
 ### Task 5: Upgrade `Engine` rendered-char macro matching, capitalization matrix, triggers, and multi-byte backspaces
 **Description:** Update `vnkey-engine/src/engine.rs` so `try_macro_expand()` checks `self.viet_key` (Vietnamese mode only), builds the candidate key from rendered on-screen characters (`vn_sym_to_char` or `char::from_u32(entry.key_code)`) in a reusable scratch buffer, uses `MacroTable::lookup_lower()`, applies the digit-safe capitalization matrix (`K`→`Không`, `Bc`/`T2`/`Mãi2`→first letter upper, `BC`/`bC`/`1M`/`7Bai`→ALL CAPS), sets `self.change_pos = word_start` and `self.backs` before `get_backspaces_for_multi_byte()`, omits `\r`/`\t` from Unicode `output`, excludes `0x1B` (Escape), and performs hard `reset()` (not `soft_reset()`) for non-macro `CharType::Reset` keys `!= 0x20`.

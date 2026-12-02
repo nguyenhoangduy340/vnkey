@@ -247,7 +247,8 @@ impl MacroTable {
                 continue;
             }
             if !line.contains("||") {
-                if trimmed.starts_with("<<") && trimmed.ends_with(">>") {
+                let marker = trimmed.trim_matches(|c: char| c.is_control() || c.is_whitespace());
+                if marker.starts_with("<<") && marker.ends_with(">>") {
                     continue;
                 }
                 stats.skipped_malformed += 1;

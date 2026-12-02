@@ -607,6 +607,9 @@ impl Engine {
     /// Nếu khớp, trả về ProcessResult với backspaces xóa từ cũ + output là expansion.
     /// Quy tắc hoa/thường: bc→báo cáo, K→Không, Bc/T2→Báo cáo/Thứ hai, BC/bC/1M→BÁO CÁO.
     fn try_macro_expand(&mut self, prev_current: i32, trigger_key: u32) -> Option<ProcessResult> {
+        if self.buf(prev_current).form == WordForm::Empty {
+            return None;
+        }
         // Lùi tìm đầu từ trong buffer
         let mut word_start = prev_current;
         while word_start > 0 && self.buf(word_start - 1).form != WordForm::Empty {

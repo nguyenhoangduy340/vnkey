@@ -393,6 +393,28 @@ mod tests {
         assert!(table4.add_validated("a b", "x").is_err());
         assert_eq!(table4.add_validated("nl", "dòng 1\r\ndòng 2"), Ok(true));
         assert_eq!(table4.lookup_lower("nl"), Some("dòng 1 dòng 2"));
+
+        // 2,050-entry EVKey import checks dropped_capacity_limit == 2
+        let mut big_evkey = String::new();
+        for i in 0..2050 {
+            big_evkey.push_str(&format!("m{i:04}||val{i}\n"));
+        }
+        let mut table5 = MacroTable::new();
+        let stats5 = table5.load_from_evkey(&big_evkey);
+        assert_eq!(stats5.imported, 2048);
+        assert_eq!(stats5.dropped_capacity_limit, 2);
+        assert_eq!(table5.len(), 2048);
+
+        // If d:\EvKey\evkmacro.txt is present locally, verify all 192 entries import cleanly
+        let user_evkey = std::path::Path::new(r"d:\EvKey\evkmacro.txt");
+        if let Ok(bytes) = std::fs::read(user_evkey) {
+            let decoded = decode_evkey_bytes(&bytes).unwrap();
+            let mut real_tbl = MacroTable::new();
+            let real_stats = real_tbl.load_from_evkey(&decoded);
+            assert_eq!(real_stats.imported, 192);
+            assert_eq!(real_stats.skipped_malformed, 0);
+            assert_eq!(real_stats.skipped_invalid_key, 0);
+        }
     }
 
     #[test]
@@ -684,10 +706,16 @@ mod tests {
         assert_eq!(type_word(&mut engine, "ae?"), "anh em?");
         assert_eq!(type_word(&mut engine, "ae!"), "anh em!");
 
-        // Telex MapChar '[' ']' '{' '}' produce ơ/ư rather than triggering macros
+        // Telex MapChar '[' ']' '{' '}' produce ơ/ư/Ơ/Ư rather than triggering macros
         assert!(engine.macro_table.add("b", "bạn"));
         assert_eq!(type_word(&mut engine, "b["), "bơ");
         assert_eq!(type_word(&mut engine, "b]"), "bư");
+        assert_eq!(type_word(&mut engine, "b{"), "bƠ");
+        assert_eq!(type_word(&mut engine, "b}"), "bƯ");
+
+        // Punctuation followed by Space must NOT walk backward across WordForm::Empty
+        assert!(engine.macro_table.add("z.", "should_not_expand"));
+        assert_eq!(type_word(&mut engine, "z. "), "z. ");
 
         // Enter (\r) and Tab (\t) expand macro WITHOUT emitting \r or \t in output
         for trigger in [0x0Du32, 0x09u32] {
