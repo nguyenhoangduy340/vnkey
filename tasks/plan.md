@@ -52,7 +52,7 @@ See [tasks/todo.md](todo.md) for detailed acceptance criteria, verification comm
 - [x] Baseline tagged at `b75cdc0`, Admin features removed, default & `--features debug_hook` builds pass with zero rustc compiler warnings and zero new clippy warnings *(updated after dual agent review)*
 
 ### Phase 2: Core Auto-Text Engine (`vnkey-engine`)
-- [ ] Task 4: Upgrade `MacroTable` to 2,048 cap, EVKey `||` parser/serializer, and `lookup_lower`
+- [x] Task 4: Upgrade `MacroTable` to 2,048 cap, EVKey `||` parser/serializer, and `lookup_lower`
 - [ ] Task 5: Upgrade `Engine` rendered-char macro expansion, capitalization matrix, triggers, and multi-byte backspaces
 
 ### Checkpoint 2: Engine Parity & New Macro Behavior

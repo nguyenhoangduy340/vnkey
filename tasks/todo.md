@@ -82,14 +82,15 @@ Revision note: *(updated after dual agent review — added `bench_` command, per
 ### Task 4: Upgrade `MacroTable` (2,048 cap, EVKey `||` parser/serializer, `lookup_lower`)
 **Description:** Update `vnkey-engine/src/macro_table.rs` to double `MAX_MACRO_ENTRIES` to `2,048`, fix `add()` so updating an existing key works at full `2,048` capacity, store pre-lowercased keys with zero-alloc `lookup_lower(&str)` (keeping `lookup(&str)`, `load_from_text`, and `to_text` intact for FFI/tests), add key validation (`WordBreak`, whitespace, `\r`/`\n`, `||`), normalize `\r`/`\n` in values **to spaces** *(updated after dual agent review)*, and implement EVKey `key||value` parsing (via `split_once("||")` + trimming `\r\n` and surrounding whitespace on `key`/`value`) & export with UTF-8 BOM + UTF-16 LE support and `EvkeyImportStats` *(updated after dual agent review)*.
 **Acceptance criteria:**
-- [ ] `MAX_MACRO_ENTRIES == 2048`; updating an existing key when `len() == 2048` succeeds; adding a 2,049th distinct key returns `false` / increments `dropped_capacity_limit`.
-- [ ] EVKey parser handles `d:\EvKey\evkmacro.txt` (skips `<<...>>` header, yields 192 entries), headerless files, UTF-8 BOM, UTF-16 LE, malformed lines, and `WordBreak`/whitespace invalid keys, returning `EvkeyImportStats` (`imported`, `overwritten_duplicates`, `skipped_malformed`, `skipped_invalid_key`, `dropped_capacity_limit`, `dropped_key_too_long`).
-- [ ] `MacroTable::lookup_lower()` performs zero heap allocations; existing `lookup()`, `load_from_text()`, and `to_text()` remain backward-compatible for `ffi.rs` and `integration.rs`.
+- [x] `MAX_MACRO_ENTRIES == 2048`; updating an existing key when `len() == 2048` succeeds; adding a 2,049th distinct key returns `false` / increments `dropped_capacity_limit`.
+- [x] EVKey parser handles `d:\EvKey\evkmacro.txt` (skips `<<...>>` header, yields 192 entries), headerless files, UTF-8 BOM, UTF-16 LE, malformed lines, and `WordBreak`/whitespace invalid keys, returning `EvkeyImportStats` (`imported`, `overwritten_duplicates`, `skipped_malformed`, `skipped_invalid_key`, `dropped_capacity_limit`, `dropped_key_too_long`).
+- [x] `MacroTable::lookup_lower()` performs zero heap allocations; existing `lookup()`, `load_from_text()`, and `to_text()` remain backward-compatible for `ffi.rs` and `integration.rs`.
 **Verification:**
-- [ ] Tests pass: `cargo test --manifest-path vnkey-engine/Cargo.toml`
-- [ ] Lint clean: `cargo clippy --manifest-path vnkey-engine/Cargo.toml --all-targets`
+- [x] Tests pass: `cargo test --manifest-path vnkey-engine/Cargo.toml`
+- [x] Lint clean on `macro_table.rs` (`cargo clippy --manifest-path vnkey-engine/Cargo.toml --all-targets -- -A clippy::not_unsafe_ptr_arg_deref` — pre-existing `ffi.rs` raw-ptr lints untouched per FFI boundary)
 **Dependencies:** Task 1
 **Files likely touched:**
+- `vnkey-engine/src/input.rs`
 - `vnkey-engine/src/macro_table.rs`
 - `vnkey-engine/tests/integration.rs`
 **Estimated scope:** S (2 files)

@@ -317,6 +317,85 @@ mod tests {
     }
 
     #[test]
+    fn test_macro_capacity_2048_and_update_at_cap() {
+        use vnkey_engine::macro_table::{MacroTable, MAX_MACRO_ENTRIES};
+
+        assert_eq!(MAX_MACRO_ENTRIES, 2048);
+        let mut table = MacroTable::new();
+        for i in 0..2048 {
+            assert!(table.add(&format!("k{i:04}"), &format!("val{i}")));
+        }
+        assert_eq!(table.len(), 2048);
+
+        // Updating an existing key at full capacity must succeed
+        assert!(table.add("K0000", "updated"));
+        assert_eq!(table.lookup_lower("k0000"), Some("updated"));
+        assert_eq!(table.len(), 2048);
+
+        // Adding a 2049th distinct key must fail cleanly
+        assert!(!table.add("k2048", "overflow"));
+        assert_eq!(table.len(), 2048);
+    }
+
+    #[test]
+    fn test_macro_evkey_import_export_and_encodings() {
+        use vnkey_engine::macro_table::{decode_evkey_bytes, MacroTable};
+
+        let sample = "\u{FEFF} <<Đây là dòng làm dấu Unicode, không được sửa hoặc xoá dòng này>> \r\n\
+                      1m||một mình\r\n\
+                      ảh||ảnh hưởng\r\n\
+                      1M||MỘT MÌNH ĐÈ\r\n\
+                      bad line without separator\r\n\
+                      a.b||dot key\r\n\
+                      a b||space key\r\n\
+                      k||first\r\n\
+                      \r\n";
+
+        let mut table = MacroTable::new();
+        let stats = table.load_from_evkey(sample);
+        assert_eq!(stats.imported, 3);
+        assert_eq!(stats.overwritten_duplicates, 1);
+        assert_eq!(stats.skipped_malformed, 1);
+        assert_eq!(stats.skipped_invalid_key, 2);
+        assert_eq!(stats.dropped_capacity_limit, 0);
+        assert_eq!(stats.dropped_key_too_long, 0);
+        assert_eq!(table.lookup_lower("1m"), Some("MỘT MÌNH ĐÈ"));
+        assert_eq!(table.lookup_lower("ảh"), Some("ảnh hưởng"));
+
+        // Headerless + UTF-16 LE BOM round-trip
+        let exported = table.to_evkey_text(true);
+        let mut utf16_bytes = vec![0xFFu8, 0xFEu8];
+        for u in exported.encode_utf16() {
+            utf16_bytes.extend_from_slice(&u.to_le_bytes());
+        }
+        let decoded = decode_evkey_bytes(&utf16_bytes).unwrap();
+        let mut table2 = MacroTable::new();
+        let stats2 = table2.load_from_evkey(&decoded);
+        assert_eq!(stats2.imported, 3);
+        assert_eq!(table2.lookup_lower("ảh"), Some("ảnh hưởng"));
+
+        // Headerless input keeps first entry
+        let mut table3 = MacroTable::new();
+        let stats3 = table3.load_from_evkey("ae||anh em\n");
+        assert_eq!(stats3.imported, 1);
+        assert_eq!(table3.lookup_lower("ae"), Some("anh em"));
+
+        // Overlong key, key containing ||, add_validated, and value newline normalization
+        let long_key = "a".repeat(257);
+        let mut table4 = MacroTable::new();
+        let stats4 = table4.load_from_evkey(&format!(
+            "{long_key}||too long\na||b||c\n"
+        ));
+        assert_eq!(stats4.dropped_key_too_long, 1);
+        assert_eq!(stats4.imported, 1);
+        assert_eq!(table4.lookup_lower("a"), Some("b||c"));
+        assert!(table4.add_validated("a||b", "x").is_err());
+        assert!(table4.add_validated("a b", "x").is_err());
+        assert_eq!(table4.add_validated("nl", "dòng 1\r\ndòng 2"), Ok(true));
+        assert_eq!(table4.lookup_lower("nl"), Some("dòng 1 dòng 2"));
+    }
+
+    #[test]
     fn test_vnlexi_tone_functions() {
         use vnkey_engine::vnlexi::{VnLexiName, std_vn_no_tone, get_tone};
 

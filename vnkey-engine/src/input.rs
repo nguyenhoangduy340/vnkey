@@ -143,7 +143,7 @@ pub static VIQR_MAPPING: &[KeyMapping] = &[
 ];
 
 /// Ký hiệu ngắt từ
-static WORD_BREAK_SYMS: &[u8] = &[
+pub static WORD_BREAK_SYMS: &[u8] = &[
     b',', b';', b':', b'.', b'"', b'\'', b'!', b'?', b' ',
     b'<', b'>', b'=', b'+', b'-', b'*', b'/', b'\\',
     b'_', b'@', b'#', b'$', b'%', b'&', b'(', b')', b'{', b'}', b'[', b']', b'|',

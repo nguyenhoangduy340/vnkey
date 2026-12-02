@@ -2,8 +2,104 @@
 
 use std::collections::HashMap;
 
-const MAX_MACRO_LEN: usize = 256;
-const MAX_MACRO_ENTRIES: usize = 1024;
+pub const MAX_MACRO_LEN: usize = 256;
+pub const MAX_MACRO_ENTRIES: usize = 2048;
+pub const EVKEY_UNICODE_HEADER: &str =
+    " <<Đây là dòng làm dấu Unicode, không được sửa hoặc xoá dòng này>> ";
+
+/// Kết quả thống kê khi nạp bảng macro định dạng EVKey (`key||value`).
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct EvkeyImportStats {
+    pub imported: usize,
+    pub overwritten_duplicates: usize,
+    pub skipped_malformed: usize,
+    pub skipped_invalid_key: usize,
+    pub dropped_capacity_limit: usize,
+    pub dropped_key_too_long: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MacroKeyError {
+    Empty,
+    InvalidChars,
+    TooLong,
+}
+
+/// Kiểm tra khóa macro có hợp lệ không (không rỗng, <= 256 byte, không chứa
+/// ký tự ngắt từ `WORD_BREAK_SYMS`, khoảng trắng, ký tự điều khiển, hoặc `||`).
+pub fn validate_macro_key(key: &str) -> Result<(), MacroKeyError> {
+    if key.is_empty() {
+        return Err(MacroKeyError::Empty);
+    }
+    if key.contains("||")
+        || key.chars().any(|c| {
+            c.is_whitespace()
+                || c.is_control()
+                || (c.is_ascii() && crate::input::WORD_BREAK_SYMS.contains(&(c as u8)))
+        })
+    {
+        return Err(MacroKeyError::InvalidChars);
+    }
+    if key.len() > MAX_MACRO_LEN {
+        return Err(MacroKeyError::TooLong);
+    }
+    Ok(())
+}
+
+/// Chuẩn hóa `\r` / `\n` trong giá trị macro thành khoảng trắng để giữ định dạng 1 dòng.
+pub fn normalize_macro_value(value: &str) -> String {
+    if !value.contains(['\r', '\n']) {
+        return value.to_string();
+    }
+    let mut out = String::with_capacity(value.len());
+    let mut chars = value.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\r' => {
+                if chars.peek() == Some(&'\n') {
+                    chars.next();
+                }
+                out.push(' ');
+            }
+            '\n' => out.push(' '),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+/// Giải mã byte file EVKey (hỗ trợ UTF-8, UTF-8 BOM, UTF-16 LE BOM, UTF-16 BE BOM).
+pub fn decode_evkey_bytes(bytes: &[u8]) -> Result<String, String> {
+    if let Some(rest) = bytes.strip_prefix(&[0xFF, 0xFE]) {
+        if !rest.len().is_multiple_of(2) {
+            return Err("Tệp UTF-16 LE không hợp lệ (số byte lẻ)".to_string());
+        }
+        let units: Vec<u16> = rest
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&c| u16::from_le_bytes(c))
+            .collect();
+        return String::from_utf16(&units)
+            .map_err(|_| "Tệp UTF-16 LE chứa ký tự không hợp lệ".to_string());
+    }
+    if let Some(rest) = bytes.strip_prefix(&[0xFE, 0xFF]) {
+        if !rest.len().is_multiple_of(2) {
+            return Err("Tệp UTF-16 BE không hợp lệ (số byte lẻ)".to_string());
+        }
+        let units: Vec<u16> = rest
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&c| u16::from_be_bytes(c))
+            .collect();
+        return String::from_utf16(&units)
+            .map_err(|_| "Tệp UTF-16 BE chứa ký tự không hợp lệ".to_string());
+    }
+    let utf8_bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
+    String::from_utf8(utf8_bytes.to_vec())
+        .map_err(|_| "Tệp không phải mã UTF-8 hoặc UTF-16 hợp lệ".to_string())
+}
 
 /// Một mục macro
 #[derive(Debug, Clone)]
@@ -26,29 +122,84 @@ impl MacroTable {
         }
     }
 
-    /// Thêm mục macro. Trả false nếu bảng đầy hoặc key quá dài.
+    /// Thêm mục macro. Trả false nếu bảng đầy (khi thêm khóa mới) hoặc key quá dài.
     pub fn add(&mut self, key: &str, value: &str) -> bool {
-        if self.entries.len() >= MAX_MACRO_ENTRIES || key.len() > MAX_MACRO_LEN {
+        if key.len() > MAX_MACRO_LEN {
             return false;
         }
+        let clean_value = normalize_macro_value(value);
         let lower_key = key.to_lowercase();
         if let Some(&idx) = self.lookup.get(&lower_key) {
-            self.entries[idx].value = value.to_string();
+            self.entries[idx].key = key.to_string();
+            self.entries[idx].value = clean_value;
+            true
         } else {
+            if self.entries.len() >= MAX_MACRO_ENTRIES {
+                return false;
+            }
             let idx = self.entries.len();
             self.entries.push(MacroEntry {
                 key: key.to_string(),
-                value: value.to_string(),
+                value: clean_value,
             });
             self.lookup.insert(lower_key, idx);
+            true
         }
-        true
+    }
+
+    /// Thêm mục macro có kiểm tra khóa hợp lệ (cho UI / nhập tay).
+    /// Trả `Ok(true)` nếu thêm mới, `Ok(false)` nếu ghi đè khóa cũ.
+    pub fn add_validated(&mut self, key: &str, value: &str) -> Result<bool, &'static str> {
+        let key = key.trim();
+        let value = normalize_macro_value(value.trim());
+        if value.is_empty() {
+            return Err("Nội dung thay thế không được để trống");
+        }
+        match validate_macro_key(key) {
+            Ok(()) => {}
+            Err(MacroKeyError::Empty) => return Err("Từ viết tắt không được để trống"),
+            Err(MacroKeyError::InvalidChars) => {
+                return Err("Từ viết tắt không được chứa khoảng trắng, dấu câu ngắt từ hoặc '||'")
+            }
+            Err(MacroKeyError::TooLong) => return Err("Từ viết tắt vượt quá 256 byte"),
+        }
+        let lower_key = key.to_lowercase();
+        if let Some(&idx) = self.lookup.get(&lower_key) {
+            self.entries[idx].key = key.to_string();
+            self.entries[idx].value = value;
+            Ok(false)
+        } else {
+            if self.entries.len() >= MAX_MACRO_ENTRIES {
+                return Err("Bảng gõ tắt đã đạt giới hạn tối đa 2048 mục");
+            }
+            let idx = self.entries.len();
+            self.entries.push(MacroEntry {
+                key: key.to_string(),
+                value,
+            });
+            self.lookup.insert(lower_key, idx);
+            Ok(true)
+        }
+    }
+
+    /// Tra macro theo key đã chuyển chữ thường (không cấp phát heap).
+    pub fn lookup_lower(&self, lower_key: &str) -> Option<&str> {
+        self.lookup
+            .get(lower_key)
+            .map(|&idx| self.entries[idx].value.as_str())
     }
 
     /// Tra macro theo key (không phân biệt hoa/thường)
     pub fn lookup(&self, key: &str) -> Option<&str> {
         let lower_key = key.to_lowercase();
-        self.lookup.get(&lower_key).map(|&idx| self.entries[idx].value.as_str())
+        self.lookup_lower(&lower_key)
+    }
+
+    /// Duyệt tất cả các mục (key, value) hiện có.
+    pub fn iter(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.entries
+            .iter()
+            .map(|e| (e.key.as_str(), e.value.as_str()))
     }
 
     /// Xóa macro theo key
@@ -81,6 +232,87 @@ impl MacroTable {
 
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
+    }
+
+    /// Nạp bảng macro từ văn bản EVKey (`key||value`), ghi đè toàn bộ bảng hiện tại.
+    pub fn load_from_evkey(&mut self, text: &str) -> EvkeyImportStats {
+        self.clear();
+        let mut stats = EvkeyImportStats::default();
+        let text = text.strip_prefix('\u{FEFF}').unwrap_or(text);
+
+        for raw_line in text.lines() {
+            let line = raw_line.trim_end_matches('\r');
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            if !line.contains("||") {
+                if trimmed.starts_with("<<") && trimmed.ends_with(">>") {
+                    continue;
+                }
+                stats.skipped_malformed += 1;
+                continue;
+            }
+            let Some((raw_key, raw_val)) = line.split_once("||") else {
+                stats.skipped_malformed += 1;
+                continue;
+            };
+            let key = raw_key.trim();
+            let val = normalize_macro_value(raw_val.trim());
+            if key.is_empty() || val.is_empty() {
+                stats.skipped_malformed += 1;
+                continue;
+            }
+            match validate_macro_key(key) {
+                Ok(()) => {}
+                Err(MacroKeyError::Empty) => {
+                    stats.skipped_malformed += 1;
+                    continue;
+                }
+                Err(MacroKeyError::InvalidChars) => {
+                    stats.skipped_invalid_key += 1;
+                    continue;
+                }
+                Err(MacroKeyError::TooLong) => {
+                    stats.dropped_key_too_long += 1;
+                    continue;
+                }
+            }
+
+            let lower_key = key.to_lowercase();
+            if let Some(&idx) = self.lookup.get(&lower_key) {
+                self.entries[idx].key = key.to_string();
+                self.entries[idx].value = val;
+                stats.overwritten_duplicates += 1;
+            } else if self.entries.len() >= MAX_MACRO_ENTRIES {
+                stats.dropped_capacity_limit += 1;
+            } else {
+                let idx = self.entries.len();
+                self.entries.push(MacroEntry {
+                    key: key.to_string(),
+                    value: val,
+                });
+                self.lookup.insert(lower_key, idx);
+                stats.imported += 1;
+            }
+        }
+        stats
+    }
+
+    /// Xuất tất cả macro theo định dạng EVKey (`key||value`), tuỳ chọn kèm dòng đánh dấu Unicode.
+    pub fn to_evkey_text(&self, with_header: bool) -> String {
+        let mut result = String::new();
+        if with_header {
+            result.push_str(EVKEY_UNICODE_HEADER);
+            result.push('\n');
+        }
+        for entry in &self.entries {
+            result.push_str(&entry.key);
+            result.push_str("||");
+            result.push_str(&normalize_macro_value(&entry.value));
+            result.push('\n');
+        }
+        result
     }
 
     /// Tải macro từ văn bản. Định dạng: mỗi dòng "key\tvalue"
