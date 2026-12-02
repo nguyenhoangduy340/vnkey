@@ -157,14 +157,14 @@ Revision note: *(updated after dual agent review — added `bench_` command, per
 ### Task 8: Upgrade `Gõ tắt` WebView2 UI & native Win32 Import/Export dialogs
 **Description:** Add `Win32_UI_Controls_Dialogs` to `vnkey-windows/Cargo.toml`, expose a Win32 owner `HWND` helper (or pass `HWND` to IPC) in `webview.rs`, and upgrade the `Gõ tắt` window in `gui.rs`: add `MACRO_OPEN` single-instance guard, update hint text for the capitalization matrix and Vietnamese-mode-only rule, implement client-side JS search/pagination (50–100 rows/page) + incremental IPC (`macro_add`, `macro_del`, `macro_import`, `macro_export`), force `macro_enabled = false` inside `Gõ tắt`'s `vi_key` handler, validate keys (`WordBreak`/whitespace/`\r`/`\n`/`||`) and surface errors, and implement native `GetOpenFileNameW` / `GetSaveFileNameW` (`OFN_NOCHANGEDIR` + owner `HWND`) with temp-table validation before replace-confirmation, `macros.txt.bak` backup (when `macros.txt` exists), and structured import summary counts.
 **Acceptance criteria:**
-- [ ] `Gõ tắt` opens at most one instance (`MACRO_OPEN`), renders 2,048 rows smoothly via search + pagination, and persists via incremental IPC + `macros.txt`.
-- [ ] Typing punctuation inside `Gõ tắt`'s inputs (`#mk`, `#mv`, search) never triggers macro self-expansion; `macro_add` rejects keys containing `WordBreak` chars, whitespace, `\r`/`\n`, or `||` and normalizes `\r`/`\n` in values to spaces *(updated after dual agent review)*.
-- [ ] Native `GetOpenFileNameW` / `GetSaveFileNameW` dialogs use `OFN_NOCHANGEDIR` + WebView2 owner `HWND`; importing `d:\EvKey\evkmacro.txt` validates 192 entries, prompts confirmation only if replacing non-empty table, backs up existing `macros.txt` to `macros.txt.bak`, updates engine + UI + `macros.txt`, and shows structured counts (`imported`, `overwritten_duplicates`, `skipped_malformed`, `skipped_invalid_key`, `dropped_capacity_limit`, `dropped_key_too_long`) *(updated after dual agent review)*.
-- [ ] Exporting via native Save dialog writes valid EVKey `key||value` UTF-8 with Unicode header; canceling or importing a 0-valid-entry file leaves existing macros untouched.
+- [x] `Gõ tắt` opens at most one instance (`MACRO_OPEN`), renders 2,048 rows smoothly via search + pagination, and persists via incremental IPC + `macros.txt`.
+- [x] Typing punctuation inside `Gõ tắt`'s inputs (`#mk`, `#mv`, search) never triggers macro self-expansion; `macro_add` rejects keys containing `WordBreak` chars, whitespace, `\r`/`\n`, or `||` and normalizes `\r`/`\n` in values to spaces *(updated after dual agent review)*.
+- [x] Native `GetOpenFileNameW` / `GetSaveFileNameW` dialogs use `OFN_NOCHANGEDIR` + WebView2 owner `HWND`; importing `d:\EvKey\evkmacro.txt` validates 192 entries, prompts confirmation only if replacing non-empty table, backs up existing `macros.txt` to `macros.txt.bak`, updates engine + UI + `macros.txt`, and shows structured counts (`imported`, `overwritten_duplicates`, `skipped_malformed`, `skipped_invalid_key`, `dropped_capacity_limit`, `dropped_key_too_long`) *(updated after dual agent review)*.
+- [x] Exporting via native Save dialog writes valid EVKey `key||value` UTF-8 with Unicode header; canceling or importing a 0-valid-entry file leaves existing macros untouched.
 **Verification:**
-- [ ] Tests pass: `cargo test --manifest-path vnkey-windows/Cargo.toml` and `cargo test --manifest-path vnkey-engine/Cargo.toml` *(updated after dual agent review)*
-- [ ] Build succeeds: `cargo build --release --manifest-path vnkey-windows/Cargo.toml` and `cargo check --manifest-path vnkey-windows/Cargo.toml --features debug_hook`
-- [ ] Lint clean: `cargo clippy --manifest-path vnkey-windows/Cargo.toml --all-targets` and with `--features debug_hook` *(updated after dual agent review)*
+- [x] Tests pass: `cargo test --manifest-path vnkey-windows/Cargo.toml` and `cargo test --manifest-path vnkey-engine/Cargo.toml` *(updated after dual agent review)*
+- [x] Build succeeds: `cargo build --release --manifest-path vnkey-windows/Cargo.toml` and `cargo check --manifest-path vnkey-windows/Cargo.toml --features debug_hook`
+- [x] Lint clean: `cargo clippy --manifest-path vnkey-windows/Cargo.toml --all-targets` and with `--features debug_hook` *(updated after dual agent review)*
 - [ ] Manual check: import `d:\EvKey\evkmacro.txt`, test search/pagination/add/delete/export/re-import, verify CWD unchanged.
 **Dependencies:** Task 2, Task 4, Task 6
 **Files likely touched:**
@@ -174,8 +174,8 @@ Revision note: *(updated after dual agent review — added `bench_` command, per
 **Estimated scope:** M (3 files)
 
 ### Checkpoint 3: After Tasks 6–8
-- [ ] `cargo test` passes for both `vnkey-engine` and `vnkey-windows`
-- [ ] `cargo clippy` reports zero warnings on `vnkey-engine` and `vnkey-windows` (default and `--features debug_hook`)
+- [x] `cargo test` passes for both `vnkey-engine` and `vnkey-windows`
+- [x] `cargo clippy` reports zero warnings on `vnkey-engine` and `vnkey-windows` (default and `--features debug_hook`)
 - [ ] End-to-end EVKey import/export and typing triggers verified on Windows
 
 ---

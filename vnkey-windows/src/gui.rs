@@ -221,131 +221,642 @@ fn run_config() {
 
 // ── Macro management window ──────────────────────────────────────────────────
 
+static MACRO_OPEN: AtomicBool = AtomicBool::new(false);
+static MACRO_DIALOG_BUSY: AtomicBool = AtomicBool::new(false);
+
 pub fn open_macro_window() {
+    if MACRO_OPEN.swap(true, Ordering::SeqCst) {
+        return;
+    }
     std::thread::spawn(|| {
-        run_macro_window();
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run_macro_window));
+        if let Err(e) = r {
+            eprintln!("[macro-gui] panic: {e:?}");
+        }
+        MACRO_OPEN.store(false, Ordering::Relaxed);
     });
 }
 
-fn run_macro_window() {
-    // Đọc macros hiện tại
-    let macros_json = {
-        let g = ENGINE.lock().unwrap_or_else(|e| e.into_inner());
-        match g.as_ref() {
-            Some(s) => s.engine.macro_table.to_json(),
-            None => "[]".to_string(),
-        }
-    };
+#[derive(serde::Serialize)]
+struct MacroRow<'a> {
+    key: &'a str,
+    value: &'a str,
+}
 
-    let body = format!(r##"
-<div class="container" style="gap:10px">
+fn encode_macros_json(table: &vnkey_engine::macro_table::MacroTable) -> String {
+    let rows: Vec<MacroRow<'_>> = table
+        .iter()
+        .map(|(key, value)| MacroRow { key, value })
+        .collect();
+    serde_json::to_string(&rows)
+        .unwrap_or_else(|_| "[]".to_string())
+        .replace("</", "<\\/")
+}
+
+fn apply_macro_add(
+    table: &mut vnkey_engine::macro_table::MacroTable,
+    key: &str,
+    value: &str,
+) -> Result<(String, String), String> {
+    table
+        .add_validated(key, value)
+        .map_err(|e| e.to_string())?;
+    Ok((
+        key.trim().to_string(),
+        vnkey_engine::macro_table::normalize_macro_value(value.trim()),
+    ))
+}
+
+fn prepare_evkey_import(
+    bytes: &[u8],
+) -> Result<
+    (
+        vnkey_engine::macro_table::MacroTable,
+        vnkey_engine::macro_table::EvkeyImportStats,
+    ),
+    String,
+> {
+    let text = vnkey_engine::macro_table::decode_evkey_bytes(bytes)?;
+    let mut table = vnkey_engine::macro_table::MacroTable::new();
+    let stats = table.load_from_evkey(&text);
+    if stats.imported == 0 || table.is_empty() {
+        return Err(format!(
+            "Không tìm thấy mục gõ tắt hợp lệ nào để nhập ({})",
+            format_import_summary(&stats)
+        ));
+    }
+    Ok((table, stats))
+}
+
+fn format_import_summary(stats: &vnkey_engine::macro_table::EvkeyImportStats) -> String {
+    format!(
+        "đã nhập: {}, trùng ghi đè: {}, sai định dạng: {}, khóa không hợp lệ: {}, vượt 2048: {}, khóa >256B: {}",
+        stats.imported,
+        stats.overwritten_duplicates,
+        stats.skipped_malformed,
+        stats.skipped_invalid_key,
+        stats.dropped_capacity_limit,
+        stats.dropped_key_too_long,
+    )
+}
+
+fn process_vi_key_for_macro_editor(state: &mut crate::EngineState, ascii: u8) -> (usize, String) {
+    state.sync_options();
+    state.engine.options.macro_enabled = false;
+    let r = state.engine.process(ascii as u32);
+    state.engine.options.macro_enabled = state.macro_enabled;
+    let t = String::from_utf8_lossy(&r.output).to_string();
+    (r.backspaces, t)
+}
+
+fn build_macro_html(macros_json: &str) -> String {
+    let safe_json = macros_json.replace("</", "<\\/");
+    let body = format!(
+        r##"
+<div class="container" style="gap:8px">
   <div style="font-weight:600;font-size:14px">Gõ tắt (Auto-text)</div>
-  <div style="font-size:11px;color:var(--text-dim)">Ví dụ: bc → báo cáo, Bc → Báo Cáo, BC → BÁO CÁO</div>
+  <div style="font-size:11px;color:var(--text-dim);line-height:1.4">
+    Chỉ mở rộng khi đang bật chế độ Tiếng Việt (V). Quy tắc viết hoa: bc → báo cáo, Bc → Báo cáo, BC → BÁO CÁO, T2 → Thứ hai.
+  </div>
   <div style="display:flex;gap:8px;align-items:center">
     <input id="mk" placeholder="Viết tắt" style="flex:1;padding:4px 8px;border:1px solid var(--border);border-radius:4px;background:var(--bg-card);color:var(--text);font-size:12px">
-    <input id="mv" placeholder="Nội dung" style="flex:2;padding:4px 8px;border:1px solid var(--border);border-radius:4px;background:var(--bg-card);color:var(--text);font-size:12px">
+    <input id="mv" placeholder="Nội dung thay thế" style="flex:2;padding:4px 8px;border:1px solid var(--border);border-radius:4px;background:var(--bg-card);color:var(--text);font-size:12px">
     <button onclick="addMacro()" style="padding:4px 12px;border:1px solid var(--accent);border-radius:4px;background:var(--accent);color:#fff;cursor:pointer;font-size:12px">Thêm</button>
   </div>
+  <div style="display:flex;gap:8px;align-items:center">
+    <input id="search" placeholder="Tìm kiếm viết tắt hoặc nội dung..." oninput="onSearch()" style="flex:1;padding:4px 8px;border:1px solid var(--border);border-radius:4px;background:var(--bg-card);color:var(--text);font-size:12px">
+  </div>
   <div id="list" style="flex:1;overflow-y:auto;border:1px solid var(--border);border-radius:4px;background:var(--bg-card);font-size:12px"></div>
-  <div style="display:flex;gap:8px;justify-content:flex-end">
+  <div id="pager" style="display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--text-dim)">
+    <div style="display:flex;gap:6px;align-items:center">
+      <button id="prevBtn" onclick="prevPage()" style="padding:2px 8px;border:1px solid var(--border);border-radius:4px;background:var(--bg-card);color:var(--text);cursor:pointer;font-size:11px">‹ Trước</button>
+      <span id="pagerInfo">Trang 1/1 (0 mục)</span>
+      <button id="nextBtn" onclick="nextPage()" style="padding:2px 8px;border:1px solid var(--border);border-radius:4px;background:var(--bg-card);color:var(--text);cursor:pointer;font-size:11px">Sau ›</button>
+    </div>
+    <span id="status" style="max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></span>
+  </div>
+  <div style="display:flex;gap:8px;justify-content:space-between">
+    <div style="display:flex;gap:8px">
+      <button onclick="cmd({{cmd:'macro_import'}})" style="padding:4px 12px;border:1px solid var(--border);border-radius:4px;background:var(--bg-card);color:var(--text);cursor:pointer;font-size:12px">Nhập EVKey...</button>
+      <button onclick="cmd({{cmd:'macro_export'}})" style="padding:4px 12px;border:1px solid var(--border);border-radius:4px;background:var(--bg-card);color:var(--text);cursor:pointer;font-size:12px">Xuất EVKey...</button>
+    </div>
     <button onclick="cmd({{cmd:'macro_close'}})" style="padding:4px 16px;border:1px solid var(--border);border-radius:4px;background:var(--bg-card);color:var(--text);cursor:pointer;font-size:12px">Đóng</button>
   </div>
 </div>
 <script>
-var macros = {macros_json};
-function render() {{
-  var h='';
-  macros.forEach(function(m,i){{
-    h+='<div style="display:flex;align-items:center;padding:4px 8px;border-bottom:1px solid var(--border)">'
-      +'<span style="width:100px;font-weight:600">'+esc(m.key)+'</span>'
-      +'<span style="flex:1">'+esc(m.value)+'</span>'
-      +'<span style="cursor:pointer;color:var(--accent);padding:0 6px" onclick="del('+i+')">✕</span>'
-      +'</div>';
+var macros = {safe_json};
+var PAGE_SIZE = 50;
+var currentPage = 0;
+
+function esc(s){{ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }}
+function getFiltered(){{
+  var q = (document.getElementById('search').value || '').trim().toLowerCase();
+  if (!q) return macros;
+  return macros.filter(function(m){{
+    return m.key.toLowerCase().indexOf(q) >= 0 || m.value.toLowerCase().indexOf(q) >= 0;
   }});
-  document.getElementById('list').innerHTML=h||'<div style="padding:16px;text-align:center;color:var(--text-dim)">Chưa có mục nào</div>';
 }}
-function esc(s){{ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }}
+function render(){{
+  var filtered = getFiltered();
+  var totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  if (currentPage >= totalPages) currentPage = totalPages - 1;
+  if (currentPage < 0) currentPage = 0;
+  var start = currentPage * PAGE_SIZE;
+  var pageItems = filtered.slice(start, start + PAGE_SIZE);
+  var h = '';
+  pageItems.forEach(function(m){{
+    h += '<div style="display:flex;align-items:center;padding:4px 8px;border-bottom:1px solid var(--border)">'
+      + '<span style="width:110px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(m.key) + '</span>'
+      + '<span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(m.value) + '</span>'
+      + '<span data-k="' + esc(m.key) + '" style="cursor:pointer;color:var(--accent);padding:0 6px" onclick="del(this.getAttribute(\'data-k\'))">✕</span>'
+      + '</div>';
+  }});
+  document.getElementById('list').innerHTML = h || '<div style="padding:16px;text-align:center;color:var(--text-dim)">Chưa có mục nào</div>';
+  document.getElementById('pagerInfo').textContent = 'Trang ' + (currentPage + 1) + '/' + totalPages + ' (' + filtered.length + '/' + macros.length + ' mục)';
+  document.getElementById('prevBtn').disabled = currentPage <= 0;
+  document.getElementById('nextBtn').disabled = currentPage >= totalPages - 1;
+}}
+function onSearch(){{ currentPage = 0; render(); }}
+function prevPage(){{ if (currentPage > 0) {{ currentPage--; render(); }} }}
+function nextPage(){{ currentPage++; render(); }}
+function setMacroStatus(msg, isErr){{
+  var el = document.getElementById('status');
+  el.textContent = msg || '';
+  el.title = msg || '';
+  el.style.color = isErr ? '#c42b1c' : '#0f7b0f';
+}}
 function addMacro(){{
-  var k=document.getElementById('mk').value.trim();
-  var v=document.getElementById('mv').value.trim();
-  if(!k||!v) return;
-  var found=false;
-  macros.forEach(function(m){{ if(m.key.toLowerCase()===k.toLowerCase()){{ m.value=v; found=true; }} }});
-  if(!found) macros.push({{key:k,value:v}});
-  document.getElementById('mk').value='';
-  document.getElementById('mv').value='';
-  render();
-  cmd({{cmd:'macro_save',data:JSON.stringify(macros)}});
+  var k = document.getElementById('mk').value.trim();
+  var v = document.getElementById('mv').value.trim();
+  if (!k || !v) {{
+    setMacroStatus('Vui lòng nhập cả viết tắt và nội dung.', true);
+    return;
+  }}
+  cmd({{cmd:'macro_add', key:k, value:v}});
 }}
-function del(i){{
-  macros.splice(i,1);
-  render();
-  cmd({{cmd:'macro_save',data:JSON.stringify(macros)}});
+function del(key){{
+  if (!key) return;
+  cmd({{cmd:'macro_del', key:key}});
 }}
+window.__macro_added = function(k, v){{
+  var lower = k.toLowerCase();
+  var idx = macros.findIndex(function(m){{ return m.key.toLowerCase() === lower; }});
+  if (idx >= 0) {{ macros[idx] = {{key:k, value:v}}; }}
+  else {{ macros.push({{key:k, value:v}}); }}
+  document.getElementById('mk').value = '';
+  document.getElementById('mv').value = '';
+  render();
+  setMacroStatus('Đã lưu: ' + k, false);
+}};
+window.__macro_deleted = function(k){{
+  var lower = k.toLowerCase();
+  macros = macros.filter(function(m){{ return m.key.toLowerCase() !== lower; }});
+  render();
+  setMacroStatus('Đã xóa: ' + k, false);
+}};
+window.__macro_replaced = function(list, msg){{
+  macros = list || [];
+  currentPage = 0;
+  document.getElementById('search').value = '';
+  render();
+  setMacroStatus(msg || '', false);
+}};
+window.__macro_status = setMacroStatus;
 render();
 // Vietnamese input via IPC (SendInput không hoạt động trong WebView2)
-window.__vnkey_apply=function(b,t){{
-  var el=document.activeElement;
-  if(!el||el.selectionStart===undefined)return;
-  var p=el.selectionStart,v=el.value;
-  var before=v.substring(0,p-b),after=v.substring(p);
-  el.value=before+t+after;
-  el.selectionStart=el.selectionEnd=before.length+t.length;
-  // Trigger input event for any listeners
-  el.dispatchEvent(new Event('input',{{bubbles:true}}));
+window.__vnkey_apply = function(b, t){{
+  var el = document.activeElement;
+  if (!el || el.selectionStart === undefined) return;
+  var p = el.selectionStart, v = el.value;
+  var before = v.substring(0, p - b), after = v.substring(p);
+  el.value = before + t + after;
+  el.selectionStart = el.selectionEnd = before.length + t.length;
+  el.dispatchEvent(new Event('input', {{bubbles:true}}));
 }};
-document.addEventListener('keydown',function(e){{
-  if(e.ctrlKey||e.altKey||e.metaKey)return;
-  var el=document.activeElement;
-  if(!el||(el.tagName!=='INPUT'&&el.tagName!=='TEXTAREA'))return;
-  if(e.key==='Backspace'){{ cmd({{cmd:'vi_bs'}}); return; }}
-  if(e.key==='Enter'||e.key==='Tab'||e.key==='Escape'){{ cmd({{cmd:'vi_reset'}}); return; }}
-  if(e.key===' '){{ cmd({{cmd:'vi_space'}}); return; }}
-  if(e.key.length!==1)return;
-  var c=e.key.charCodeAt(0);
-  if(c<32||c>126)return;
+document.addEventListener('keydown', function(e){{
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  var el = document.activeElement;
+  if (!el || (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA')) return;
+  if (e.key === 'Backspace') {{ cmd({{cmd:'vi_bs'}}); return; }}
+  if (e.key === 'Enter') {{
+    cmd({{cmd:'vi_reset'}});
+    if (el.id === 'mk' || el.id === 'mv') {{ e.preventDefault(); addMacro(); }}
+    return;
+  }}
+  if (e.key === 'Tab' || e.key === 'Escape') {{ cmd({{cmd:'vi_reset'}}); return; }}
+  if (e.key === ' ') {{ cmd({{cmd:'vi_space'}}); return; }}
+  if (e.key.length !== 1) return;
+  var c = e.key.charCodeAt(0);
+  if (c < 32 || c > 126) return;
   e.preventDefault();
-  cmd({{cmd:'vi_key',key:e.key}});
+  cmd({{cmd:'vi_key', key:e.key}});
 }});
 </script>
-"##);
-
-    let html = webview::html(&body, "");
-    webview::run_webview("Gõ tắt — VnKey", 460.0, 400.0, &html, handle_macro_ipc);
+"##
+    );
+    webview::html(&body, "")
 }
 
-fn handle_macro_ipc(body: &str, proxy: tao::event_loop::EventLoopProxy<UiEvent>) {
+fn run_macro_window() {
+    let macros_json = {
+        let g = ENGINE.lock().unwrap_or_else(|e| e.into_inner());
+        match g.as_ref() {
+            Some(s) => encode_macros_json(&s.engine.macro_table),
+            None => "[]".to_string(),
+        }
+    };
+    let html = build_macro_html(&macros_json);
+    webview::run_webview_with_hwnd("Gõ tắt — VnKey", 540.0, 480.0, &html, handle_macro_ipc);
+}
+
+fn eval_status(proxy: &tao::event_loop::EventLoopProxy<UiEvent>, msg: &str, is_err: bool) {
+    let msg_json = serde_json::to_string(msg).unwrap_or_else(|_| "\"\"".to_string());
+    let _ = proxy.send_event(UiEvent::Eval(format!(
+        "window.__macro_status({msg_json}, {is_err})"
+    )));
+}
+
+fn to_wide_null(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+fn to_wide_double_null(pairs: &[(&str, &str)]) -> Vec<u16> {
+    let mut buf = Vec::new();
+    for (label, pattern) in pairs {
+        buf.extend(label.encode_utf16());
+        buf.push(0);
+        buf.extend(pattern.encode_utf16());
+        buf.push(0);
+    }
+    buf.push(0);
+    buf
+}
+
+struct BusyGuard;
+impl Drop for BusyGuard {
+    fn drop(&mut self) {
+        MACRO_DIALOG_BUSY.store(false, Ordering::Release);
+    }
+}
+
+struct ComAptGuard;
+impl Drop for ComAptGuard {
+    fn drop(&mut self) {
+        unsafe {
+            #[link(name = "ole32")]
+            extern "system" {
+                fn CoUninitialize();
+            }
+            CoUninitialize();
+        }
+    }
+}
+
+fn init_com_apartment() -> Option<ComAptGuard> {
+    unsafe {
+        #[link(name = "ole32")]
+        extern "system" {
+            fn CoInitializeEx(pvreserved: *const std::ffi::c_void, dwcoinit: u32) -> i32;
+        }
+        let hr = CoInitializeEx(std::ptr::null(), 0x2); // COINIT_APARTMENTTHREADED
+        if hr >= 0 {
+            Some(ComAptGuard)
+        } else {
+            None
+        }
+    }
+}
+
+fn pick_evkey_open_file(owner_hwnd: isize) -> Option<std::path::PathBuf> {
+    use std::ffi::OsString;
+    use std::os::windows::ffi::OsStringExt;
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::Controls::Dialogs::{
+        GetOpenFileNameW, OFN_EXPLORER, OFN_FILEMUSTEXIST, OFN_HIDEREADONLY, OFN_NOCHANGEDIR,
+        OFN_PATHMUSTEXIST, OPENFILENAMEW,
+    };
+
+    let filter = to_wide_double_null(&[
+        ("Tệp EVKey / Văn bản (*.txt)", "*.txt"),
+        ("Tất cả tệp (*.*)", "*.*"),
+    ]);
+    let title = to_wide_null("Chọn tệp gõ tắt EVKey để nhập");
+    let mut file_buf = vec![0u16; 4096];
+
+    let mut ofn: OPENFILENAMEW = unsafe { std::mem::zeroed() };
+    ofn.lStructSize = std::mem::size_of::<OPENFILENAMEW>() as u32;
+    ofn.hwndOwner = HWND(owner_hwnd as *mut std::ffi::c_void);
+    ofn.lpstrFilter = windows::core::PCWSTR(filter.as_ptr());
+    ofn.nFilterIndex = 1;
+    ofn.lpstrFile = windows::core::PWSTR(file_buf.as_mut_ptr());
+    ofn.nMaxFile = file_buf.len() as u32;
+    ofn.lpstrTitle = windows::core::PCWSTR(title.as_ptr());
+    ofn.Flags = OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_HIDEREADONLY | OFN_NOCHANGEDIR;
+
+    let ok = unsafe { GetOpenFileNameW(&mut ofn).as_bool() };
+    if !ok {
+        return None;
+    }
+    let end = file_buf.iter().position(|&c| c == 0).unwrap_or(file_buf.len());
+    Some(std::path::PathBuf::from(OsString::from_wide(&file_buf[..end])))
+}
+
+fn pick_evkey_save_file(owner_hwnd: isize) -> Option<std::path::PathBuf> {
+    use std::ffi::OsString;
+    use std::os::windows::ffi::OsStringExt;
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::Controls::Dialogs::{
+        GetSaveFileNameW, OFN_EXPLORER, OFN_NOCHANGEDIR, OFN_OVERWRITEPROMPT, OFN_PATHMUSTEXIST,
+        OPENFILENAMEW,
+    };
+
+    let filter = to_wide_double_null(&[
+        ("Tệp EVKey / Văn bản (*.txt)", "*.txt"),
+        ("Tất cả tệp (*.*)", "*.*"),
+    ]);
+    let title = to_wide_null("Xuất bảng gõ tắt EVKey");
+    let def_ext = to_wide_null("txt");
+    let mut file_buf = vec![0u16; 4096];
+    for (i, u) in "macros.txt".encode_utf16().enumerate() {
+        file_buf[i] = u;
+    }
+
+    let mut ofn: OPENFILENAMEW = unsafe { std::mem::zeroed() };
+    ofn.lStructSize = std::mem::size_of::<OPENFILENAMEW>() as u32;
+    ofn.hwndOwner = HWND(owner_hwnd as *mut std::ffi::c_void);
+    ofn.lpstrFilter = windows::core::PCWSTR(filter.as_ptr());
+    ofn.nFilterIndex = 1;
+    ofn.lpstrFile = windows::core::PWSTR(file_buf.as_mut_ptr());
+    ofn.nMaxFile = file_buf.len() as u32;
+    ofn.lpstrTitle = windows::core::PCWSTR(title.as_ptr());
+    ofn.lpstrDefExt = windows::core::PCWSTR(def_ext.as_ptr());
+    ofn.Flags = OFN_EXPLORER | OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+
+    let ok = unsafe { GetSaveFileNameW(&mut ofn).as_bool() };
+    if !ok {
+        return None;
+    }
+    let end = file_buf.iter().position(|&c| c == 0).unwrap_or(file_buf.len());
+    Some(std::path::PathBuf::from(OsString::from_wide(&file_buf[..end])))
+}
+
+fn confirm_replace_macros(owner_hwnd: isize, existing_count: usize, incoming_count: usize) -> bool {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        MessageBoxW, IDYES, MB_DEFBUTTON2, MB_ICONQUESTION, MB_YESNO,
+    };
+
+    let msg = format!(
+        "Thay thế toàn bộ {existing_count} mục gõ tắt hiện có bằng {incoming_count} mục từ tệp đã chọn?\n\n(Nếu tồn tại, macros.txt hiện tại sẽ được sao lưu thành macros.txt.bak.)"
+    );
+    let msg_w = to_wide_null(&msg);
+    let cap_w = to_wide_null("Xác nhận nhập EVKey — VnKey");
+    let res = unsafe {
+        MessageBoxW(
+            HWND(owner_hwnd as *mut std::ffi::c_void),
+            windows::core::PCWSTR(msg_w.as_ptr()),
+            windows::core::PCWSTR(cap_w.as_ptr()),
+            MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2,
+        )
+    };
+    res == IDYES
+}
+
+fn handle_macro_import(proxy: tao::event_loop::EventLoopProxy<UiEvent>, owner_hwnd: isize) {
+    if MACRO_DIALOG_BUSY.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    std::thread::spawn(move || {
+        let _busy = BusyGuard;
+        let _com = init_com_apartment();
+
+        let Some(path) = pick_evkey_open_file(owner_hwnd) else {
+            return;
+        };
+
+        let bytes = match std::fs::read(&path) {
+            Ok(b) => b,
+            Err(e) => {
+                eval_status(&proxy, &format!("Không thể đọc tệp: {e}"), true);
+                return;
+            }
+        };
+
+        let (new_table, stats) = match prepare_evkey_import(&bytes) {
+            Ok(res) => res,
+            Err(err) => {
+                eval_status(&proxy, &err, true);
+                return;
+            }
+        };
+
+        let existing_count = {
+            let g = ENGINE.lock().unwrap_or_else(|e| e.into_inner());
+            g.as_ref().map(|s| s.engine.macro_table.len()).unwrap_or(0)
+        };
+        if existing_count > 0 && !confirm_replace_macros(owner_hwnd, existing_count, stats.imported) {
+            eval_status(&proxy, "Đã hủy nhập bảng gõ tắt.", false);
+            return;
+        }
+
+        if let Err(err) = crate::config::backup_macros_if_exists() {
+            eval_status(&proxy, &err, true);
+            return;
+        }
+
+        let (prev_table, macros_json) = {
+            let mut g = match ENGINE.lock() {
+                Ok(g) => g,
+                Err(_) => {
+                    eval_status(&proxy, "Không thể khóa trạng thái engine.", true);
+                    return;
+                }
+            };
+            let Some(s) = g.as_mut() else {
+                eval_status(&proxy, "Engine chưa sẵn sàng.", true);
+                return;
+            };
+            let prev = std::mem::replace(&mut s.engine.macro_table, new_table);
+            let json = encode_macros_json(&s.engine.macro_table);
+            (prev, json)
+        };
+
+        if let Err(err) = crate::config::save_macros() {
+            if let Ok(mut g) = ENGINE.lock() {
+                if let Some(s) = g.as_mut() {
+                    s.engine.macro_table = prev_table;
+                }
+            }
+            eval_status(&proxy, &err, true);
+            return;
+        }
+
+        let summary = format!("Nhập thành công — {}", format_import_summary(&stats));
+        let summary_json = serde_json::to_string(&summary).unwrap_or_else(|_| "\"\"".to_string());
+        let _ = proxy.send_event(UiEvent::Eval(format!(
+            "window.__macro_replaced({macros_json}, {summary_json})"
+        )));
+    });
+}
+
+fn handle_macro_export(proxy: tao::event_loop::EventLoopProxy<UiEvent>, owner_hwnd: isize) {
+    if MACRO_DIALOG_BUSY.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    std::thread::spawn(move || {
+        let _busy = BusyGuard;
+        let _com = init_com_apartment();
+
+        let Some(path) = pick_evkey_save_file(owner_hwnd) else {
+            return;
+        };
+
+        let (evkey_text, count) = {
+            let g = ENGINE.lock().unwrap_or_else(|e| e.into_inner());
+            match g.as_ref() {
+                Some(s) => (
+                    s.engine.macro_table.to_evkey_text(true),
+                    s.engine.macro_table.len(),
+                ),
+                None => {
+                    eval_status(&proxy, "Engine chưa sẵn sàng.", true);
+                    return;
+                }
+            }
+        };
+
+        match std::fs::write(&path, evkey_text.as_bytes()) {
+            Ok(()) => eval_status(&proxy, &format!("Đã xuất {count} mục gõ tắt ra tệp."), false),
+            Err(e) => eval_status(&proxy, &format!("Lỗi khi lưu tệp xuất: {e}"), true),
+        }
+    });
+}
+
+fn handle_macro_ipc(
+    body: &str,
+    proxy: tao::event_loop::EventLoopProxy<UiEvent>,
+    owner_hwnd: isize,
+) {
     let msg: serde_json::Value = match serde_json::from_str(body) {
-        Ok(v) => v, Err(_) => return,
+        Ok(v) => v,
+        Err(_) => return,
     };
     let cmd = msg["cmd"].as_str().unwrap_or("");
     match cmd {
-        "macro_save" => {
-            let data = msg["data"].as_str().unwrap_or("[]");
-            if let Ok(mut g) = ENGINE.lock() {
-                if let Some(s) = g.as_mut() {
-                    s.engine.macro_table.load_from_json(data);
+        "macro_add" => {
+            let key = msg["key"].as_str().unwrap_or("");
+            let value = msg["value"].as_str().unwrap_or("");
+            let (stored, prev_entry) = {
+                let mut g = ENGINE.lock().unwrap_or_else(|e| e.into_inner());
+                let Some(s) = g.as_mut() else {
+                    eval_status(&proxy, "Engine chưa sẵn sàng.", true);
+                    return;
+                };
+                let trimmed_key = key.trim();
+                let prev = s
+                    .engine
+                    .macro_table
+                    .iter()
+                    .find(|(k, _)| k.eq_ignore_ascii_case(trimmed_key))
+                    .map(|(k, v)| (k.to_string(), v.to_string()));
+                match apply_macro_add(&mut s.engine.macro_table, key, value) {
+                    Ok(pair) => (pair, prev),
+                    Err(err) => {
+                        drop(g);
+                        eval_status(&proxy, &err, true);
+                        return;
+                    }
                 }
+            };
+
+            if let Err(err) = crate::config::save_macros() {
+                if let Ok(mut g) = ENGINE.lock() {
+                    if let Some(s) = g.as_mut() {
+                        if let Some((old_k, old_v)) = prev_entry {
+                            let _ = s.engine.macro_table.add(&old_k, &old_v);
+                        } else {
+                            let _ = s.engine.macro_table.remove(&stored.0);
+                        }
+                    }
+                }
+                eval_status(&proxy, &err, true);
+                return;
             }
-            crate::config::save();
+
+            let k_json = serde_json::to_string(&stored.0).unwrap_or_default();
+            let v_json = serde_json::to_string(&stored.1).unwrap_or_default();
+            let _ = proxy.send_event(UiEvent::Eval(format!(
+                "window.__macro_added({k_json},{v_json})"
+            )));
         }
-        "macro_close" => { let _ = proxy.send_event(UiEvent::Close); }
-        // Vietnamese input via IPC — xử lý phím trong WebView2 input fields
+        "macro_del" => {
+            let key = msg["key"].as_str().unwrap_or("");
+            if key.trim().is_empty() {
+                return;
+            }
+            let prev_entry = {
+                let mut g = ENGINE.lock().unwrap_or_else(|e| e.into_inner());
+                let Some(s) = g.as_mut() else {
+                    return;
+                };
+                let prev = s
+                    .engine
+                    .macro_table
+                    .iter()
+                    .find(|(k, _)| k.eq_ignore_ascii_case(key))
+                    .map(|(k, v)| (k.to_string(), v.to_string()));
+                if !s.engine.macro_table.remove(key) {
+                    return;
+                }
+                prev
+            };
+
+            if let Err(err) = crate::config::save_macros() {
+                if let Ok(mut g) = ENGINE.lock() {
+                    if let Some(s) = g.as_mut() {
+                        if let Some((old_k, old_v)) = prev_entry {
+                            let _ = s.engine.macro_table.add(&old_k, &old_v);
+                        }
+                    }
+                }
+                eval_status(&proxy, &err, true);
+                return;
+            }
+
+            let k_json = serde_json::to_string(key).unwrap_or_default();
+            let _ = proxy.send_event(UiEvent::Eval(format!("window.__macro_deleted({k_json})")));
+        }
+        "macro_import" => handle_macro_import(proxy, owner_hwnd),
+        "macro_export" => handle_macro_export(proxy, owner_hwnd),
+        "macro_close" => {
+            let _ = proxy.send_event(UiEvent::Close);
+        }
+        // Vietnamese input via IPC — xử lý phím trong WebView2 input fields (tắt mở rộng macro)
         "vi_key" => {
             let key = msg["key"].as_str().unwrap_or("");
-            if key.len() != 1 { return; }
+            if key.len() != 1 {
+                return;
+            }
             let ascii = key.as_bytes()[0];
             let (backs, text) = if let Ok(mut g) = ENGINE.lock() {
                 if let Some(s) = g.as_mut() {
-                    s.sync_options();
-                    let r = s.engine.process(ascii as u32);
-                    let t = String::from_utf8_lossy(&r.output).to_string();
-                    (r.backspaces, t)
-                } else { (0, String::new()) }
-            } else { (0, String::new()) };
-            // If engine didn't produce output, insert the original char
-            let out = if text.is_empty() { key.to_string() } else { text };
-            let js = format!("window.__vnkey_apply({},{})", backs, serde_json::to_string(&out).unwrap_or_default());
+                    process_vi_key_for_macro_editor(s, ascii)
+                } else {
+                    (0, String::new())
+                }
+            } else {
+                (0, String::new())
+            };
+            let out = if text.is_empty() {
+                key.to_string()
+            } else {
+                text
+            };
+            let js = format!(
+                "window.__vnkey_apply({},{})",
+                backs,
+                serde_json::to_string(&out).unwrap_or_default()
+            );
             let _ = proxy.send_event(UiEvent::Eval(js));
         }
         "vi_bs" => {
@@ -354,7 +865,11 @@ fn handle_macro_ipc(body: &str, proxy: tao::event_loop::EventLoopProxy<UiEvent>)
                     let r = s.engine.process_backspace();
                     if r.processed && r.backspaces > 1 {
                         let t = String::from_utf8_lossy(&r.output).to_string();
-                        let js = format!("window.__vnkey_apply({},{})", r.backspaces, serde_json::to_string(&t).unwrap_or_default());
+                        let js = format!(
+                            "window.__vnkey_apply({},{})",
+                            r.backspaces,
+                            serde_json::to_string(&t).unwrap_or_default()
+                        );
                         let _ = proxy.send_event(UiEvent::Eval(js));
                     }
                 }
@@ -362,14 +877,88 @@ fn handle_macro_ipc(body: &str, proxy: tao::event_loop::EventLoopProxy<UiEvent>)
         }
         "vi_space" => {
             if let Ok(mut g) = ENGINE.lock() {
-                if let Some(s) = g.as_mut() { s.engine.soft_reset(); }
+                if let Some(s) = g.as_mut() {
+                    s.engine.soft_reset();
+                }
             }
         }
         "vi_reset" => {
             if let Ok(mut g) = ENGINE.lock() {
-                if let Some(s) = g.as_mut() { s.engine.reset(); }
+                if let Some(s) = g.as_mut() {
+                    s.engine.reset();
+                }
             }
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use vnkey_engine::macro_table::MacroTable;
+
+    #[test]
+    fn test_macro_html_has_search_pagination_hints_and_import_export() {
+        let html = build_macro_html("[]");
+        assert!(html.contains("id=\"search\""));
+        assert!(html.contains("id=\"pager\""));
+        assert!(html.contains("50"));
+        assert!(html.contains("macro_add"));
+        assert!(html.contains("macro_del"));
+        assert!(html.contains("macro_import"));
+        assert!(html.contains("macro_export"));
+        assert!(html.contains("Tiếng Việt"));
+        assert!(html.contains("T2"));
+    }
+
+    #[test]
+    fn test_macro_ipc_vi_key_forces_macro_disabled_during_typing() {
+        let mut state = crate::EngineState::new();
+        state.macro_enabled = true;
+        state.sync_options();
+        assert!(state.engine.macro_table.add("bc", "báo cáo"));
+
+        for ch in ['b', 'c', '.'] {
+            let (backs, out) = process_vi_key_for_macro_editor(&mut state, ch as u8);
+            // Typing `bc.` inside Gõ tắt must never expand `báo cáo.`!
+            assert!(!out.contains("báo cáo"), "unexpected macro expansion on '{}': {} ({})", ch, out, backs);
+        }
+        // User's global macro_enabled preference must remain true
+        assert!(state.macro_enabled);
+        state.sync_options();
+        assert!(state.engine.options.macro_enabled);
+    }
+
+    #[test]
+    fn test_macro_add_validation_and_value_normalization() {
+        let mut table = MacroTable::new();
+        assert!(apply_macro_add(&mut table, "a.", "value").is_err());
+        assert!(apply_macro_add(&mut table, "a b", "value").is_err());
+        assert!(apply_macro_add(&mut table, "a||b", "value").is_err());
+        assert!(apply_macro_add(&mut table, "a\nb", "value").is_err());
+        assert!(apply_macro_add(&mut table, "ok", "   ").is_err());
+
+        let (k, v) = apply_macro_add(&mut table, " q ", "line1\r\nline2").unwrap();
+        assert_eq!(k, "q");
+        assert_eq!(v, "line1 line2");
+        assert_eq!(table.lookup("q"), Some("line1 line2"));
+    }
+
+    #[test]
+    fn test_prepare_evkey_import_and_summary() {
+        let empty = b"<<\xE1\xBB\xA9ng d\xE1\xBB\xA5ng EVKey>>\nmalformed_no_sep\nbad key||val\n";
+        assert!(prepare_evkey_import(empty).is_err());
+
+        let valid = "abc||Alpha\nabc||Beta\nbad key||skip\nx".as_bytes();
+        let (table, stats) = prepare_evkey_import(valid).unwrap();
+        assert_eq!(stats.imported, 1);
+        assert_eq!(stats.overwritten_duplicates, 1);
+        assert_eq!(stats.skipped_invalid_key, 1);
+        assert_eq!(stats.skipped_malformed, 1);
+        assert_eq!(table.lookup("abc"), Some("Beta"));
+
+        let summary = format_import_summary(&stats);
+        assert!(summary.contains('1'));
     }
 }

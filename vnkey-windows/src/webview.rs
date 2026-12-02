@@ -22,6 +22,14 @@ pub fn run_webview<F>(title: &str, w: f64, h: f64, html: &str, ipc: F)
 where
     F: Fn(&str, EventLoopProxy<UiEvent>) + 'static,
 {
+    run_webview_with_hwnd(title, w, h, html, move |body, proxy, _hwnd| ipc(body, proxy));
+}
+
+/// Tạo và chạy cửa sổ webview, truyền kèm Win32 owner `HWND` (dưới dạng `isize`) cho IPC.
+pub fn run_webview_with_hwnd<F>(title: &str, w: f64, h: f64, html: &str, ipc: F)
+where
+    F: Fn(&str, EventLoopProxy<UiEvent>, isize) + 'static,
+{
     // WebView2 cần COM trên thread hiện tại
     unsafe {
         #[link(name = "ole32")]
@@ -50,12 +58,13 @@ where
         Err(e) => { eprintln!("[webview] WindowBuilder FAILED: {e}"); return; }
     };
 
-    // Đặt icon từ resource
-    {
+    // Đặt icon từ resource và lấy owner HWND cho hộp thoại Win32
+    let hwnd_raw: isize = {
         use tao::platform::windows::WindowExtWindows;
         use windows::Win32::Foundation::{HWND, WPARAM, LPARAM};
         use windows::Win32::UI::WindowsAndMessaging::*;
-        let hwnd = HWND(window.hwnd() as *mut std::ffi::c_void);
+        let raw = window.hwnd() as isize;
+        let hwnd = HWND(raw as *mut std::ffi::c_void);
         unsafe {
             let hinstance = windows::Win32::System::LibraryLoader::GetModuleHandleW(None)
                 .unwrap_or_default();
@@ -64,7 +73,8 @@ where
                 SendMessageW(hwnd, WM_SETICON, WPARAM(1), LPARAM(icon.0 as isize));
             }
         }
-    }
+        raw
+    };
 
     let proxy_ipc = proxy.clone();
     let proxy_show = proxy.clone();
@@ -79,7 +89,7 @@ where
                 let _ = proxy_show.send_event(UiEvent::Show);
                 return;
             }
-            ipc(body, proxy_ipc.clone());
+            ipc(body, proxy_ipc.clone(), hwnd_raw);
         })
         .build(&window)
     {

@@ -384,7 +384,7 @@ pub fn save_macros() -> Result<(), String> {
 }
 
 /// Lưu bảng gõ tắt hiện tại vào `dir/macros.txt` (atomic temp + rename).
-pub fn save_macros_to_dir(dir: &Path) -> Result<(), String> {
+fn save_macros_to_dir(dir: &Path) -> Result<(), String> {
     let evkey_text = {
         let guard = crate::ENGINE
             .lock()
@@ -403,7 +403,7 @@ pub fn backup_macros_if_exists() -> Result<(), String> {
     backup_macros_if_exists_in_dir(&dir)
 }
 
-pub fn backup_macros_if_exists_in_dir(dir: &Path) -> Result<(), String> {
+fn backup_macros_if_exists_in_dir(dir: &Path) -> Result<(), String> {
     let macros_path = dir.join("macros.txt");
     if !macros_path.exists() {
         return Ok(());
