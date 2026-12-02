@@ -29,7 +29,8 @@ fn build_html() -> String {
       <b style="color:var(--text)">Tác giả:</b> VnKey Team<br>
       <b style="color:var(--text)">Giấy phép:</b> GPL-3.0<br>
       <b style="color:var(--text)">Engine:</b> vnkey-engine (Rust)<br>
-      <b style="color:var(--text)">GUI:</b> WebView2 + tao/wry
+      <b style="color:var(--text)">GUI:</b> WebView2 + tao/wry<br>
+      <b style="color:var(--text)">Quyền hạn:</b> Chạy ở quyền người dùng thường (không yêu cầu Admin; cửa sổ chạy quyền Admin sẽ gõ tiếng Anh mặc định theo cơ chế bảo mật Windows UIPI)
     </p>
   </div>
   <div style="display:flex;gap:8px;justify-content:center">
@@ -71,4 +72,18 @@ fn handle_ipc(body: &str, proxy: tao::event_loop::EventLoopProxy<UiEvent>) {
 fn run_info() {
     let html = build_html();
     webview::run_webview("Giới thiệu VnKey", 360.0, 420.0, &html, handle_ipc);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::build_html;
+
+    #[test]
+    fn test_info_contains_uipi_notice() {
+        let html = build_html();
+        assert!(
+            html.contains("UIPI") || html.contains("quyền Admin"),
+            "Info dialog should explain standard-user UIPI boundary"
+        );
+    }
 }

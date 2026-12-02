@@ -27,15 +27,15 @@ Revision note: *(updated after dual agent review — added `bench_` command, per
 ### Task 2: Remove all Windows Admin-privilege code, UI, and `Win32_Security` (Function b)
 **Description:** Strip every Run-as-Admin path, UAC `runas` relauncher, `is_elevated()` check, tray menu item (`IDM_RUNAS`), GUI checkbox/`"admin"` IPC handler, `save_now()` (unused after `IDM_RUNAS` removal), `run_as_admin` config handling, and the `Win32_Security` crate feature. Add the short Vietnamese UIPI notice to `info.rs`.
 **Acceptance criteria:**
-- [ ] Zero references to `runas`, `is_elevated`, `IDM_RUNAS`, `RUN_AS_ADMIN`, `run_as_admin`, `relaunch_as_admin`, `relaunch_normal`, or `Win32_Security` remain in `vnkey-windows/`.
-- [ ] `vnkey.manifest` remains `level="asInvoker" uiAccess="false"`.
-- [ ] `info.rs` includes a concise Vietnamese note explaining plain-English fallback in elevated windows (UIPI).
-- [ ] Existing `config.json` containing `"run_as_admin": true` loads cleanly without error (ignored by config loader).
+- [x] Zero references to `runas`, `is_elevated`, `IDM_RUNAS`, `RUN_AS_ADMIN`, `run_as_admin`, `relaunch_as_admin`, `relaunch_normal`, or `Win32_Security` remain in `vnkey-windows/` (excluding legacy key test fixture in `config.rs`).
+- [x] `vnkey.manifest` remains `level="asInvoker" uiAccess="false"`.
+- [x] `info.rs` includes a concise Vietnamese note explaining plain-English fallback in elevated windows (UIPI).
+- [x] Existing `config.json` containing `"run_as_admin": true` loads cleanly without error (ignored by config loader).
 **Verification:**
-- [ ] Tests pass: `cargo test --manifest-path vnkey-engine/Cargo.toml` and `cargo test --manifest-path vnkey-windows/Cargo.toml` *(updated after dual agent review)*
-- [ ] Build succeeds: `cargo build --release --manifest-path vnkey-windows/Cargo.toml`
-- [ ] Lint clean: `cargo clippy --manifest-path vnkey-windows/Cargo.toml --all-targets`
-- [ ] Grep check returns 0 matches for `runas|is_elevated|IDM_RUNAS|RUN_AS_ADMIN|run_as_admin|Win32_Security` in `vnkey-windows/` *(updated after dual agent review)*.
+- [x] Tests pass: `cargo test --manifest-path vnkey-engine/Cargo.toml` and `cargo test --manifest-path vnkey-windows/Cargo.toml` *(updated after dual agent review)*
+- [x] Build succeeds: `cargo build --release --manifest-path vnkey-windows/Cargo.toml`
+- [x] Lint clean: `cargo clippy --manifest-path vnkey-windows/Cargo.toml --all-targets`
+- [x] Grep check returns 0 non-test matches for `runas|is_elevated|IDM_RUNAS|RUN_AS_ADMIN|run_as_admin|Win32_Security` in `vnkey-windows/` *(updated after dual agent review)*.
 **Dependencies:** Task 1
 **Files likely touched:**
 - `vnkey-windows/Cargo.toml`

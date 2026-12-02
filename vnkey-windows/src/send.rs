@@ -341,18 +341,35 @@ fn write_console_chars(chars: &[u16]) {
             return;
         }
 
-        // Mở CONIN$ trực tiếp — đáng tin cậy hơn GetStdHandle khi attach
-        let conin = windows::Win32::Storage::FileSystem::CreateFileW(
-            windows::core::w!("CONIN$"),
+        // Mở CONIN$ trực tiếp — đáng tin cậy hơn GetStdHandle khi attach (gọi thẳng kernel32::CreateFileW).
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn CreateFileW(
+                lp_file_name: *const u16,
+                dw_desired_access: u32,
+                dw_share_mode: u32,
+                lp_security_attributes: *const std::ffi::c_void,
+                dw_creation_disposition: u32,
+                dw_flags_and_attributes: u32,
+                h_template_file: *mut std::ffi::c_void,
+            ) -> *mut std::ffi::c_void;
+        }
+        let raw_handle = CreateFileW(
+            windows::core::w!("CONIN$").as_ptr(),
             (windows::Win32::Storage::FileSystem::FILE_GENERIC_READ
                 | windows::Win32::Storage::FileSystem::FILE_GENERIC_WRITE).0,
-            windows::Win32::Storage::FileSystem::FILE_SHARE_READ
-                | windows::Win32::Storage::FileSystem::FILE_SHARE_WRITE,
-            None,
-            windows::Win32::Storage::FileSystem::OPEN_EXISTING,
-            windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_NORMAL,
-            None,
+            (windows::Win32::Storage::FileSystem::FILE_SHARE_READ
+                | windows::Win32::Storage::FileSystem::FILE_SHARE_WRITE).0,
+            std::ptr::null(),
+            windows::Win32::Storage::FileSystem::OPEN_EXISTING.0,
+            windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_NORMAL.0,
+            std::ptr::null_mut(),
         );
+        let conin = if raw_handle != windows::Win32::Foundation::INVALID_HANDLE_VALUE.0 {
+            Ok(windows::Win32::Foundation::HANDLE(raw_handle))
+        } else {
+            Err(windows::core::Error::from_win32())
+        };
 
         match conin {
             Ok(handle) => {

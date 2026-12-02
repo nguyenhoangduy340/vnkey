@@ -45,7 +45,7 @@ See [tasks/todo.md](todo.md) for detailed acceptance criteria, verification comm
 
 ### Phase 1: Baseline & Security Hardening (Functions b & c)
 - [x] Task 1: Tag `snapshot-28-11-16-46` baseline and record reference binary/perf metrics
-- [ ] Task 2: Remove all Windows Admin-privilege code, UI, and `Win32_Security` (Function b)
+- [x] Task 2: Remove all Windows Admin-privilege code, UI, and `Win32_Security` (Function b)
 - [ ] Task 3: Gate `debug_log` and all hook/send prep work behind `debug_hook` feature (Function c)
 
 ### Checkpoint 1: Foundation & Hardening

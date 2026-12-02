@@ -119,15 +119,23 @@ impl EngineState {
 }
 
 fn main() {
-    // Kiểm tra instance duy nhất qua named mutex
+    // Kiểm tra instance duy nhất qua named mutex (gọi thẳng kernel32)
     let mutex_name = w!("Global\\VnKeyInputMethod");
     let already_running;
     unsafe {
-        let result = windows::Win32::System::Threading::CreateMutexW(None, true, mutex_name);
-        already_running = match result {
-            Ok(_) => windows::Win32::Foundation::GetLastError() == ERROR_ALREADY_EXISTS,
-            Err(_) => return,
-        };
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn CreateMutexW(
+                lp_mutex_attributes: *const std::ffi::c_void,
+                b_initial_owner: i32,
+                lp_name: *const u16,
+            ) -> *mut std::ffi::c_void;
+        }
+        let handle = CreateMutexW(std::ptr::null(), 1, mutex_name.as_ptr());
+        if handle.is_null() {
+            return;
+        }
+        already_running = windows::Win32::Foundation::GetLastError() == ERROR_ALREADY_EXISTS;
     }
 
     // Nếu đã chạy, báo instance hiện tại mở cửa sổ cấu hình
@@ -149,21 +157,6 @@ fn main() {
 
     // Tải cài đặt đã lưu
     config::load();
-
-    // Tự nâng quyền Admin nếu đã bật tùy chọn và chưa chạy elevated
-    if tray::get_run_as_admin() && !tray::is_elevated() {
-        use windows::Win32::UI::Shell::ShellExecuteW;
-        use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-        unsafe {
-            let mut buf = [0u16; 260];
-            let len = windows::Win32::System::LibraryLoader::GetModuleFileNameW(None, &mut buf);
-            if len > 0 {
-                ShellExecuteW(HWND::default(), w!("runas"), PCWSTR(buf.as_ptr()),
-                    PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL);
-                return; // thoát instance thường, instance admin sẽ chạy
-            }
-        }
-    }
 
     // Tạo cửa sổ ẩn cho message pump
     let hwnd = create_hidden_window();

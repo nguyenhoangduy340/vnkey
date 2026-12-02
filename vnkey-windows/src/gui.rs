@@ -49,60 +49,10 @@ fn set_auto_start(enable: bool) {
     }
 }
 
-fn relaunch_as_admin() {
-    use windows::Win32::UI::Shell::ShellExecuteW;
-    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-    use windows::Win32::Foundation::HWND;
-    use windows::core::*;
-    unsafe {
-        let mut buf = [0u16; 260];
-        let len = windows::Win32::System::LibraryLoader::GetModuleFileNameW(None, &mut buf);
-        if len > 0 {
-            ShellExecuteW(HWND::default(), w!("runas"), PCWSTR(buf.as_ptr()),
-                PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL);
-            if let Ok(mw) = windows::Win32::UI::WindowsAndMessaging::FindWindowW(
-                w!("VnKeyHiddenWindow"), w!("VnKey")) {
-                let _ = windows::Win32::UI::WindowsAndMessaging::PostMessageW(
-                    mw, windows::Win32::UI::WindowsAndMessaging::WM_CLOSE,
-                    windows::Win32::Foundation::WPARAM(0),
-                    windows::Win32::Foundation::LPARAM(0));
-            }
-        }
-    }
-}
-
-fn relaunch_normal() {
-    use windows::core::*;
-    unsafe {
-        let mut buf = [0u16; 260];
-        let len = windows::Win32::System::LibraryLoader::GetModuleFileNameW(None, &mut buf);
-        if len > 0 {
-            let path = String::from_utf16_lossy(&buf[..len as usize]);
-            let mut si: windows::Win32::System::Threading::STARTUPINFOW = std::mem::zeroed();
-            si.cb = std::mem::size_of_val(&si) as u32;
-            let mut pi: windows::Win32::System::Threading::PROCESS_INFORMATION = std::mem::zeroed();
-            let mut cmd: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
-            let _ = windows::Win32::System::Threading::CreateProcessW(
-                None, PWSTR(cmd.as_mut_ptr()), None, None, false,
-                windows::Win32::System::Threading::PROCESS_CREATION_FLAGS(0),
-                None, None, &si, &mut pi);
-            let _ = windows::Win32::Foundation::CloseHandle(pi.hProcess);
-            let _ = windows::Win32::Foundation::CloseHandle(pi.hThread);
-            if let Ok(mw) = windows::Win32::UI::WindowsAndMessaging::FindWindowW(
-                w!("VnKeyHiddenWindow"), w!("VnKey")) {
-                let _ = windows::Win32::UI::WindowsAndMessaging::PostMessageW(
-                    mw, windows::Win32::UI::WindowsAndMessaging::WM_CLOSE,
-                    windows::Win32::Foundation::WPARAM(0),
-                    windows::Win32::Foundation::LPARAM(0));
-            }
-        }
-    }
-}
-
 // ── HTML ─────────────────────────────────────────────────────────────────────
 
 fn build_html(im: i32, cs: i32, spell: bool, free: bool, modern: bool,
-              ede: bool, macro_en: bool, auto_start: bool, run_admin: bool) -> String {
+              ede: bool, macro_en: bool, auto_start: bool) -> String {
     let cs_idx = cs_index(cs);
     let cs_names = ["Unicode","UTF-8","NCR Decimal","NCR Hex","CP-1258",
         "VIQR","TCVN3 (ABC)","VPS","VISCII","VNU","VNI Windows","VNI Mac"];
@@ -151,7 +101,6 @@ fn build_html(im: i32, cs: i32, spell: bool, free: bool, modern: bool,
           <label class="cb-item"><input type="checkbox" {ede} onchange="cmd({{cmd:'ede',v:this.checked}})">Tiếng Tây Nguyên (Êđê)</label>
           <label class="cb-item"><input type="checkbox" {macro_en} onchange="cmd({{cmd:'macro',v:this.checked}})">Gõ tắt (Auto-text)</label>
           <label class="cb-item"><input type="checkbox" {autostart} onchange="cmd({{cmd:'autostart',v:this.checked}})">Khởi động cùng Windows</label>
-          <label class="cb-item"><input type="checkbox" {admin} onchange="cmd({{cmd:'admin',v:this.checked}})">Chạy với quyền Admin</label>
         </div>
       </div>
     </div>
@@ -172,7 +121,7 @@ fn build_html(im: i32, cs: i32, spell: bool, free: bool, modern: bool,
         ver = VERSION,
         spell = ck(spell), free = ck(free), modern = ck(modern),
         ede = ck(ede), macro_en = ck(macro_en),
-        autostart = ck(auto_start), admin = ck(run_admin),
+        autostart = ck(auto_start),
     );
 
     webview::html(&body, "")
@@ -237,13 +186,6 @@ fn handle_ipc(body: &str, proxy: tao::event_loop::EventLoopProxy<UiEvent>) {
         }
         "macrotbl" => { open_macro_window(); }
         "autostart" => { set_auto_start(msg["v"].as_bool().unwrap_or(false)); }
-        "admin" => {
-            let v = msg["v"].as_bool().unwrap_or(false);
-            crate::tray::set_run_as_admin(v);
-            crate::config::save();
-            if v && !crate::tray::is_elevated() { relaunch_as_admin(); }
-            else if !v && crate::tray::is_elevated() { relaunch_normal(); }
-        }
         "blacklist" => { crate::blacklist::open_blacklist_window(); }
         "converter" => { crate::converter::open_converter_window(); }
         "hotkey" => { crate::hotkey::open_hotkey_window(); }
@@ -273,8 +215,7 @@ fn run_config() {
         }
     };
     let auto_start = is_auto_start_enabled();
-    let run_admin = crate::tray::get_run_as_admin();
-    let html = build_html(im, cs, spell, free, modern, ede, macro_en, auto_start, run_admin);
+    let html = build_html(im, cs, spell, free, modern, ede, macro_en, auto_start);
     webview::run_webview(&format!("VnKey {VERSION}"), 560.0, 380.0, &html, handle_ipc);
 }
 

@@ -69,11 +69,6 @@ pub fn load() {
         }
     }
 
-    // Cài đặt chạy quyền Admin
-    if let Some(v) = get_bool(&vals, "run_as_admin") {
-        crate::tray::set_run_as_admin(v);
-    }
-
     // Áp dụng vào ConvSettings
     if let Ok(mut conv) = crate::converter::CONV_SETTINGS.lock() {
         if let Some(v) = get_i32(&vals, "conv_from") {
@@ -195,9 +190,49 @@ pub fn save() {
     });
 }
 
-/// Lưu đồng bộ ngay lập tức (không debounce). Dùng trước khi relaunch.
-pub fn save_now() {
-    do_save();
+#[allow(clippy::too_many_arguments)]
+fn format_config_json(
+    im: i32,
+    cs: i32,
+    vm: bool,
+    spell: bool,
+    free: bool,
+    modern: bool,
+    ede: bool,
+    macro_en: bool,
+    macros_json: &str,
+    conv_from: usize,
+    conv_to: usize,
+    toggle_vk: u32,
+    toggle_mods: u32,
+    hk_conv_vk: u32,
+    hk_conv_mods: u32,
+    custom_hk_json: &str,
+    blacklist_json: &str,
+    app_charsets_json: &str,
+) -> String {
+    format!(
+        "{{\n\
+         \x20 \"input_method\": {im},\n\
+         \x20 \"output_charset\": {cs},\n\
+         \x20 \"viet_mode\": {vm},\n\
+         \x20 \"spell_check\": {spell},\n\
+         \x20 \"free_marking\": {free},\n\
+         \x20 \"modern_style\": {modern},\n\
+         \x20 \"ede_mode\": {ede},\n\
+         \x20 \"macro_enabled\": {macro_en},\n\
+         \x20 \"macros\": {macros_json},\n\
+         \x20 \"conv_from\": {conv_from},\n\
+         \x20 \"conv_to\": {conv_to},\n\
+         \x20 \"toggle_vk\": {toggle_vk},\n\
+         \x20 \"toggle_mods\": {toggle_mods},\n\
+         \x20 \"hk_conv_vk\": {hk_conv_vk},\n\
+         \x20 \"hk_conv_mods\": {hk_conv_mods},\n\
+         \x20 \"custom_hotkeys\": {custom_hk_json},\n\
+         \x20 \"blacklist\": {blacklist_json},\n\
+         \x20 \"app_charsets\": {app_charsets_json}\n\
+         }}\n"
+    )
 }
 
 fn do_save() {
@@ -226,9 +261,6 @@ fn do_save() {
             Err(_) => return,
         }
     };
-
-    // Đọc cài đặt chạy quyền Admin
-    let run_as_admin = crate::tray::get_run_as_admin();
 
     // Đọc cài đặt chuyển mã
     let (conv_from, conv_to) = {
@@ -275,28 +307,25 @@ fn do_save() {
     };
     // Đọc bảng mã theo ứng dụng
     let app_charsets_json = crate::app_charset::to_json();
-    let json = format!(
-        "{{\n\
-         \x20 \"input_method\": {im},\n\
-         \x20 \"output_charset\": {cs},\n\
-         \x20 \"viet_mode\": {vm},\n\
-         \x20 \"spell_check\": {spell},\n\
-         \x20 \"free_marking\": {free},\n\
-         \x20 \"modern_style\": {modern},\n\
-         \x20 \"ede_mode\": {ede},\n\
-         \x20 \"macro_enabled\": {macro_en},\n\
-         \x20 \"macros\": {macros_json},\n\
-         \x20 \"run_as_admin\": {run_as_admin},\n\
-         \x20 \"conv_from\": {conv_from},\n\
-         \x20 \"conv_to\": {conv_to},\n\
-         \x20 \"toggle_vk\": {toggle_vk},\n\
-         \x20 \"toggle_mods\": {toggle_mods},\n\
-         \x20 \"hk_conv_vk\": {hk_conv_vk},\n\
-         \x20 \"hk_conv_mods\": {hk_conv_mods},\n\
-         \x20 \"custom_hotkeys\": {custom_hk_json},\n\
-         \x20 \"blacklist\": {blacklist_json},\n\
-         \x20 \"app_charsets\": {app_charsets_json}\n\
-         }}\n"
+    let json = format_config_json(
+        im,
+        cs,
+        vm,
+        spell,
+        free,
+        modern,
+        ede,
+        macro_en,
+        &macros_json,
+        conv_from,
+        conv_to,
+        toggle_vk,
+        toggle_mods,
+        hk_conv_vk,
+        hk_conv_mods,
+        &custom_hk_json,
+        &blacklist_json,
+        &app_charsets_json,
     );
 
     if let Some(dir) = config_dir() {
@@ -349,4 +378,18 @@ fn parse_string_array(s: &str) -> Vec<String> {
         .map(|item| item.trim().trim_matches('"').to_string())
         .filter(|item| !item.is_empty())
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_legacy_run_as_admin_ignored() {
+        let legacy = "{\n  \"input_method\": 2,\n  \"run_as_admin\": true\n}\n";
+        let vals = parse_json(legacy);
+        assert_eq!(get_i32(&vals, "input_method"), Some(2));
+        // Ensure serialized JSON format no longer includes run_as_admin
+        assert!(!format_config_json(0, 1, true, true, true, false, false, false, "[]", 20, 1, 0, 0, 0, 0, "[]", "[]", "{}").contains("run_as_admin"));
+    }
 }
