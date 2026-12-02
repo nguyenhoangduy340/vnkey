@@ -100,7 +100,7 @@ pub fn reinstall_hook() {
         }
     }
 
-    crate::debug_log::log("HOOK_REINSTALL (hook appears dead)");
+    crate::dlog!("HOOK_REINSTALL (hook appears dead)");
     unsafe {
         // Chỉ reinstall keyboard hook, KHÔNG đụng mouse hook.
         // Mouse hook vẫn hoạt động (MOUSE_CLICK events trong log xác nhận).
@@ -152,7 +152,7 @@ unsafe extern "system" fn ll_keyboard_proc(
     }
 
     let kb = &*(lparam.0 as *const KBDLLHOOKSTRUCT);
-    let hook_start = crate::debug_log::timer_start();
+    let hook_start = crate::dlog_timer_start!();
 
     // Cập nhật heartbeat: hook vẫn sống (dùng Instant monotonic)
     if let Some(epoch) = EPOCH.get() {
@@ -163,8 +163,8 @@ unsafe extern "system" fn ll_keyboard_proc(
     // Kiểm tra cả dwExtraInfo tag VÀ cờ SENDING để tương thích VMware/RDP/VNC
     // (một số lớp ảo hóa không giữ nguyên dwExtraInfo).
     if kb.dwExtraInfo == VNKEY_INJECTED_TAG || crate::send::is_sending() {
-        crate::debug_log::log_hook_event(kb.vkCode, kb.scanCode, kb.flags.0, kb.dwExtraInfo, kb.time,
-            &format!("SKIP_OWN wparam=0x{:X}", wparam.0));
+        crate::dlog_hook_event!(kb.vkCode, kb.scanCode, kb.flags.0, kb.dwExtraInfo, kb.time,
+            "SKIP_OWN wparam=0x{:X}", wparam.0);
         return call_next(code, wparam, lparam);
     }
 
@@ -177,8 +177,8 @@ unsafe extern "system" fn ll_keyboard_proc(
     }
 
     // Log phím không phải của mình để debug
-    crate::debug_log::log_hook_event(kb.vkCode, kb.scanCode, kb.flags.0, kb.dwExtraInfo, kb.time,
-        &format!("INCOMING wparam=0x{:X}", wparam.0));
+    crate::dlog_hook_event!(kb.vkCode, kb.scanCode, kb.flags.0, kb.dwExtraInfo, kb.time,
+        "INCOMING wparam=0x{:X}", wparam.0);
 
     // Chỉ xử lý sự kiện key-down
     if wparam.0 != WM_KEYDOWN as usize && wparam.0 != WM_SYSKEYDOWN as usize {
@@ -193,7 +193,7 @@ unsafe extern "system" fn ll_keyboard_proc(
             if (is_shift_key || is_ctrl_key)
                 && CTRL_SHIFT_PENDING.swap(false, Ordering::Relaxed)
             {
-                crate::debug_log::log("  CTRL_SHIFT_TOGGLE (keyup => execute pending)");
+                crate::dlog!("  CTRL_SHIFT_TOGGLE (keyup => execute pending)");
                 if let Ok(mut guard) = ENGINE.try_lock() {
                     if let Some(state) = guard.as_mut() {
                         state.toggle_viet_mode();
@@ -214,23 +214,23 @@ unsafe extern "system" fn ll_keyboard_proc(
         // keydown gốc → hỏng trạng thái bàn phím ảo.
         let vk_idx = kb.vkCode as usize;
         if vk_idx < 256 && BLOCKED_KEYS[vk_idx].swap(false, Ordering::Relaxed) {
-            crate::debug_log::log_hook_event(kb.vkCode, kb.scanCode, kb.flags.0, kb.dwExtraInfo, kb.time,
-                &format!("BLOCK_KEYUP wparam=0x{:X}", wparam.0));
+            crate::dlog_hook_event!(kb.vkCode, kb.scanCode, kb.flags.0, kb.dwExtraInfo, kb.time,
+                "BLOCK_KEYUP wparam=0x{:X}", wparam.0);
             return LRESULT(1);
         }
-        crate::debug_log::log_hook_event(kb.vkCode, kb.scanCode, kb.flags.0, kb.dwExtraInfo, kb.time,
-            &format!("SKIP_KEYUP wparam=0x{:X}", wparam.0));
+        crate::dlog_hook_event!(kb.vkCode, kb.scanCode, kb.flags.0, kb.dwExtraInfo, kb.time,
+            "SKIP_KEYUP wparam=0x{:X}", wparam.0);
         return call_next(code, wparam, lparam);
     }
 
     // Bỏ qua xử lý tiếng Việt nếu ứng dụng nền trong danh sách đen
     if crate::blacklist::is_foreground_blacklisted() {
-        crate::debug_log::log_hook_event(kb.vkCode, kb.scanCode, kb.flags.0, kb.dwExtraInfo, kb.time,
+        crate::dlog_hook_event!(kb.vkCode, kb.scanCode, kb.flags.0, kb.dwExtraInfo, kb.time,
             "SKIP_BLACKLISTED");
         return call_next(code, wparam, lparam);
     }
 
-    crate::debug_log::log_hook_event(kb.vkCode, kb.scanCode, kb.flags.0, kb.dwExtraInfo, kb.time,
+    crate::dlog_hook_event!(kb.vkCode, kb.scanCode, kb.flags.0, kb.dwExtraInfo, kb.time,
         "PROCESS_KEY");
 
     // Timeout-based reset: nếu user không gõ > 5 giây, reset engine.
@@ -248,7 +248,7 @@ unsafe extern "system" fn ll_keyboard_proc(
         let typing_gap = now_tick.wrapping_sub(last_tick);
 
         if typing_gap > 5000 {
-            crate::debug_log::log(&format!("  TIMEOUT_RESET gap={}ms", typing_gap));
+            crate::dlog!("  TIMEOUT_RESET gap={}ms", typing_gap);
             if let Ok(mut guard) = ENGINE.try_lock() {
                 if let Some(state) = guard.as_mut() {
                     state.engine.reset();
@@ -260,8 +260,11 @@ unsafe extern "system" fn ll_keyboard_proc(
         let fg = GetForegroundWindow().0 as isize;
         let prev_fg = LAST_FOREGROUND.swap(fg, Ordering::Relaxed);
         if fg != prev_fg {
-            let exe = crate::blacklist::get_foreground_exe_cached();
-            crate::debug_log::log(&format!("  FG_CHANGED 0x{:X} -> 0x{:X} exe={:?}", prev_fg, fg, exe));
+            #[cfg(feature = "debug_hook")]
+            {
+                let exe = crate::blacklist::get_foreground_exe_cached();
+                crate::debug_log::log(&format!("  FG_CHANGED 0x{:X} -> 0x{:X} exe={:?}", prev_fg, fg, exe));
+            }
             crate::send::update_backspace_method();
             crate::app_charset::update_app_charset();
         }
@@ -270,7 +273,7 @@ unsafe extern "system" fn ll_keyboard_proc(
     // VnKey's own windows: hook pass-through, Vietnamese xử lý qua JS+IPC.
     // Vẫn cho Ctrl+Shift toggle hoạt động (xử lý ở keyup handler bên trên).
     if crate::send::is_self() {
-        crate::debug_log::log("  SELF_PASSTHROUGH");
+        crate::dlog!("  SELF_PASSTHROUGH");
         return call_next(code, wparam, lparam);
     }
 
@@ -281,7 +284,7 @@ unsafe extern "system" fn ll_keyboard_proc(
            || GetAsyncKeyState(VK_RWIN.0 as i32) as u16 & 0x8000 != 0;
     let shift = GetAsyncKeyState(VK_SHIFT.0 as i32) as u16 & 0x8000 != 0;
 
-    crate::debug_log::log_modifiers(ctrl, alt, win, shift);
+    crate::dlog_modifiers!(ctrl, alt, win, shift);
 
     // Ctrl+Shift: defer toggle đến keyup (#15)
     // Nếu user nhấn Ctrl+Shift+N/V, phím N/V sẽ hủy toggle.
@@ -295,7 +298,7 @@ unsafe extern "system" fn ll_keyboard_proc(
     if crate::hotkey::is_toggle_builtin()
         && ((ctrl && is_shift_key) || (shift && is_ctrl_key))
     {
-        crate::debug_log::log("  CTRL_SHIFT_PENDING (set on keydown)");
+        crate::dlog!("  CTRL_SHIFT_PENDING (set on keydown)");
         CTRL_SHIFT_PENDING.store(true, Ordering::Relaxed);
         return call_next(code, wparam, lparam);
     }
@@ -342,7 +345,7 @@ unsafe extern "system" fn ll_keyboard_proc(
 
     // Phím thực (không phải modifier): hủy pending Ctrl+Shift toggle (#15)
     if CTRL_SHIFT_PENDING.swap(false, Ordering::Relaxed) {
-        crate::debug_log::log("  CTRL_SHIFT_CANCEL (non-modifier key pressed)");
+        crate::dlog!("  CTRL_SHIFT_CANCEL (non-modifier key pressed)");
     }
 
     // Xóa cờ toggle khi gặp phím thực
@@ -353,7 +356,7 @@ unsafe extern "system" fn ll_keyboard_proc(
         if was_toggled && ctrl && !alt && !win {
             // Tiếp tục xử lý phím bình thường
         } else {
-            crate::debug_log::log(&format!("  MODIFIER_RESET ctrl={} alt={} win={}", ctrl, alt, win));
+            crate::dlog!("  MODIFIER_RESET ctrl={} alt={} win={}", ctrl, alt, win);
             if let Ok(mut guard) = ENGINE.try_lock() {
                 if let Some(state) = guard.as_mut() {
                     state.engine.reset();
@@ -380,7 +383,7 @@ unsafe extern "system" fn ll_keyboard_proc(
                 return call_next(code, wparam, lparam);
             }
             crate::send::send_key(VIRTUAL_KEY(vk as u16));
-            crate::debug_log::log_elapsed("HOOK_TOTAL", hook_start);
+            crate::dlog_elapsed!(hook_start, "HOOK_TOTAL");
             return block_key(vk);
         }
         VK_SPACE => {
@@ -397,7 +400,7 @@ unsafe extern "system" fn ll_keyboard_proc(
                             let (text, raw_bytes) = convert_output(&utf8_text, effective_cs);
                             drop(guard);
                             crate::send::send_output(result.backspaces, &text, raw_bytes.as_deref());
-                            crate::debug_log::log_elapsed("HOOK_TOTAL", hook_start);
+                            crate::dlog_elapsed!(hook_start, "HOOK_TOTAL");
                             return block_key(vk);
                         }
                         // Không khớp macro — process() đã gọi soft_reset() bên trong
@@ -411,7 +414,7 @@ unsafe extern "system" fn ll_keyboard_proc(
                 return call_next(code, wparam, lparam);
             }
             crate::send::send_key(VK_SPACE);
-            crate::debug_log::log_elapsed("HOOK_TOTAL", hook_start);
+            crate::dlog_elapsed!(hook_start, "HOOK_TOTAL");
             return block_key(vk);
         }
         _ => {}
@@ -425,7 +428,7 @@ unsafe extern "system" fn ll_keyboard_proc(
     // Chuyển mã VK sang ký tự ASCII có xét trạng thái Shift
     let ascii = vk_to_ascii(vk, kb.scanCode);
     if ascii == 0 {
-        crate::debug_log::log(&format!("  VK_TO_ASCII=0 → RESET vk=0x{:02X}", vk));
+        crate::dlog!("  VK_TO_ASCII=0 → RESET vk=0x{:02X}", vk);
         if let Ok(mut guard) = ENGINE.try_lock() {
             if let Some(state) = guard.as_mut() {
                 state.engine.reset();
@@ -435,7 +438,7 @@ unsafe extern "system" fn ll_keyboard_proc(
         // Console apps: native pass-through.
         if !crate::send::is_using_vk_back() {
             crate::send::send_key(VIRTUAL_KEY(vk as u16));
-            crate::debug_log::log_elapsed("HOOK_TOTAL", hook_start);
+            crate::dlog_elapsed!(hook_start, "HOOK_TOTAL");
             return block_key(vk);
         }
         return call_next(code, wparam, lparam);
@@ -451,43 +454,47 @@ unsafe extern "system" fn ll_keyboard_proc(
             state.sync_options();
             let result = state.engine.process(ascii as u32);
 
-            let utf8_text = String::from_utf8_lossy(&result.output).to_string();
-            crate::debug_log::log_engine_result(ascii, result.processed, result.backspaces, &utf8_text);
+            #[cfg(feature = "debug_hook")]
+            {
+                let dbg_text = String::from_utf8_lossy(&result.output);
+                crate::debug_log::log_engine_result(ascii, result.processed, result.backspaces, &dbg_text);
+            }
 
             if result.processed && (result.backspaces > 0 || !result.output.is_empty()) {
+                let utf8_text = String::from_utf8_lossy(&result.output).to_string();
                 let effective_cs = crate::app_charset::get_current_app_charset()
                     .unwrap_or(state.output_charset);
                 let (text, raw_bytes) = convert_output(&utf8_text, effective_cs);
                 drop(guard);
-                crate::debug_log::log(&format!("  SEND_OUTPUT backs={} text={:?}", result.backspaces, text));
+                crate::dlog!("  SEND_OUTPUT backs={} text={:?}", result.backspaces, text);
                 crate::send::send_output(result.backspaces, &text, raw_bytes.as_deref());
             } else if crate::send::is_using_vk_back() {
                 // Console/Office app: KHÔNG block, để phím qua native.
                 // KEYEVENTF_UNICODE (VK_PACKET) không hoạt động tốt trong
                 // console apps (PowerShell PSReadLine bỏ qua, CMD garbled).
                 drop(guard);
-                crate::debug_log::log(&format!("  PASS_THROUGH '{}' (console)", ascii as char));
-                crate::debug_log::log_elapsed("HOOK_TOTAL", hook_start);
+                crate::dlog!("  PASS_THROUGH '{}' (console)", ascii as char);
+                crate::dlog_elapsed!(hook_start, "HOOK_TOTAL");
                 return call_next(code, wparam, lparam);
             } else {
                 // Engine không xử lý: để phím qua native (tương thích Kanata #13)
                 drop(guard);
-                crate::debug_log::log(&format!("  PASS_THROUGH '{}' (unprocessed)", ascii as char));
-                crate::debug_log::log_elapsed("HOOK_TOTAL", hook_start);
+                crate::dlog!("  PASS_THROUGH '{}' (unprocessed)", ascii as char);
+                crate::dlog_elapsed!(hook_start, "HOOK_TOTAL");
                 return call_next(code, wparam, lparam);
             }
         } else {
-            crate::debug_log::log("  ENGINE_NONE");
+            crate::dlog!("  ENGINE_NONE");
             return call_next(code, wparam, lparam);
         }
     } else {
         // Mutex bận (GUI/config đang giữ) → pass-through native
-        crate::debug_log::log(&format!("  MUTEX_BUSY → PASS_THROUGH '{}'", ascii as char));
-        crate::debug_log::log_elapsed("HOOK_TOTAL", hook_start);
+        crate::dlog!("  MUTEX_BUSY → PASS_THROUGH '{}'", ascii as char);
+        crate::dlog_elapsed!(hook_start, "HOOK_TOTAL");
         return call_next(code, wparam, lparam);
     }
 
-    crate::debug_log::log_elapsed("HOOK_TOTAL", hook_start);
+    crate::dlog_elapsed!(hook_start, "HOOK_TOTAL");
     block_key(vk) // Chặn phím gốc (GUI apps)
 }
 
@@ -611,7 +618,7 @@ unsafe extern "system" fn ll_mouse_proc(
 
         match wparam.0 as u32 {
             WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN => {
-                crate::debug_log::log("MOUSE_CLICK → RESET");
+                crate::dlog!("MOUSE_CLICK → RESET");
                 if let Ok(mut guard) = ENGINE.try_lock() {
                     if let Some(state) = guard.as_mut() {
                         state.engine.reset();

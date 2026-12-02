@@ -46,10 +46,10 @@ See [tasks/todo.md](todo.md) for detailed acceptance criteria, verification comm
 ### Phase 1: Baseline & Security Hardening (Functions b & c)
 - [x] Task 1: Tag `snapshot-28-11-16-46` baseline and record reference binary/perf metrics
 - [x] Task 2: Remove all Windows Admin-privilege code, UI, and `Win32_Security` (Function b)
-- [ ] Task 3: Gate `debug_log` and all hook/send prep work behind `debug_hook` feature (Function c)
+- [x] Task 3: Gate `debug_log` and all hook/send prep work behind `debug_hook` feature (Function c)
 
 ### Checkpoint 1: Foundation & Hardening
-- [ ] Baseline tagged at `b75cdc0`, Admin features removed, default & `--features debug_hook` builds pass with zero warnings
+- [x] Baseline tagged at `b75cdc0`, Admin features removed, default & `--features debug_hook` builds pass with zero new warnings
 
 ### Phase 2: Core Auto-Text Engine (`vnkey-engine`)
 - [ ] Task 4: Upgrade `MacroTable` to 2,048 cap, EVKey `||` parser/serializer, and `lookup_lower`

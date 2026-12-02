@@ -95,7 +95,7 @@ pub fn update_backspace_method() {
         .unwrap_or(false);
     IS_VM.store(is_vm, Ordering::Relaxed);
     if is_vm {
-        crate::debug_log::log(&format!("  VM_MODE exe={:?}", exe));
+        crate::dlog!("  VM_MODE exe={:?}", exe);
     }
 
     // Detect self (VnKey's own WebView2 windows): hook pass-through,
@@ -105,7 +105,7 @@ pub fn update_backspace_method() {
         .unwrap_or(false);
     IS_SELF.store(is_self, Ordering::Relaxed);
     if is_self {
-        crate::debug_log::log(&format!("  SELF_MODE exe={:?}", exe));
+        crate::dlog!("  SELF_MODE exe={:?}", exe);
     }
 
     // Detect Firefox-based: cần gửi U+202F trước Shift+Left
@@ -114,7 +114,7 @@ pub fn update_backspace_method() {
         .unwrap_or(false);
     FIX_RECOMMEND.store(fix_rec, Ordering::Relaxed);
     if fix_rec {
-        crate::debug_log::log(&format!("  FIX_RECOMMEND_MODE exe={:?}", exe));
+        crate::dlog!("  FIX_RECOMMEND_MODE exe={:?}", exe);
     }
 
     let is_console = exe.as_ref()
@@ -126,7 +126,7 @@ pub fn update_backspace_method() {
         .unwrap_or(false);
     USE_VK_BACK.store(use_vk, Ordering::Relaxed);
     if is_console {
-        crate::debug_log::log(&format!("  CONSOLE_MODE exe={:?}", exe));
+        crate::dlog!("  CONSOLE_MODE exe={:?}", exe);
     }
 }
 
@@ -254,11 +254,11 @@ fn send_backspaces_and_text(backspaces: usize, text: &str) {
 
     if !inputs.is_empty() {
         unsafe {
-            let t = crate::debug_log::timer_start();
+            let t = crate::dlog_timer_start!();
             SENDING.store(true, Ordering::Relaxed);
             SendInput(&inputs, std::mem::size_of::<INPUT>() as i32);
             SENDING.store(false, Ordering::Relaxed);
-            crate::debug_log::log_elapsed(&format!("SEND_TEXT n={}", inputs.len()), t);
+            crate::dlog_elapsed!(t, "SEND_TEXT n={}", inputs.len());
         }
     }
 }
@@ -292,11 +292,11 @@ fn send_backspaces_and_raw(backspaces: usize, raw_bytes: &[u8]) {
 
     if !inputs.is_empty() {
         unsafe {
-            let t = crate::debug_log::timer_start();
+            let t = crate::dlog_timer_start!();
             SENDING.store(true, Ordering::Relaxed);
             SendInput(&inputs, std::mem::size_of::<INPUT>() as i32);
             SENDING.store(false, Ordering::Relaxed);
-            crate::debug_log::log_elapsed(&format!("SEND_RAW n={}", inputs.len()), t);
+            crate::dlog_elapsed!(t, "SEND_RAW n={}", inputs.len());
         }
     }
 }
@@ -337,7 +337,7 @@ fn write_console_chars(chars: &[u16]) {
 
         let _ = FreeConsole();
         if AttachConsole(pid).is_err() {
-            crate::debug_log::log(&format!("  CONSOLE_ATTACH_FAILED pid={}", pid));
+            crate::dlog!("  CONSOLE_ATTACH_FAILED pid={}", pid);
             return;
         }
 
@@ -393,19 +393,19 @@ fn write_console_chars(chars: &[u16]) {
                 }
 
                 let mut written: u32 = 0;
-                let result = WriteConsoleInputW(
+                let _result = WriteConsoleInputW(
                     windows::Win32::Foundation::HANDLE(handle.0),
                     &records,
                     &mut written,
                 );
                 let _ = windows::Win32::Foundation::CloseHandle(handle);
-                crate::debug_log::log(&format!(
+                crate::dlog!(
                     "  CONSOLE_WRITE chars={} records={} written={} ok={}",
-                    chars.len(), records.len(), written, result.is_ok()
-                ));
+                    chars.len(), records.len(), written, _result.is_ok()
+                );
             }
-            Err(e) => {
-                crate::debug_log::log(&format!("  CONSOLE_OPEN_FAILED: {}", e));
+            Err(_e) => {
+                crate::dlog!("  CONSOLE_OPEN_FAILED: {}", _e);
             }
         }
 

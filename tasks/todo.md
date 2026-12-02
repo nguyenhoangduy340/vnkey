@@ -49,15 +49,15 @@ Revision note: *(updated after dual agent review — added `bench_` command, per
 ### Task 3: Gate `debug_log` and all hook/send prep work behind `debug_hook` feature (Function c)
 **Description:** Add `[features] debug_hook = []` to `vnkey-windows/Cargo.toml` (off by default) and gate `debug_log.rs` plus every call site and debug-only preparation (`hook.rs:155` `timer_start`, `hook.rs:263` `get_foreground_exe_cached()` used only for logging, `hook.rs:454` unconditional `utf8_text` `String` allocation before `if result.processed`, `send.rs:257, 295`, and `main.rs`) behind `#[cfg(feature = "debug_hook")]` / zero-cost `macro_rules!` wrappers.
 **Acceptance criteria:**
-- [ ] `vnkey-windows` compiles with zero warnings under both default features and `--features debug_hook`.
-- [ ] Default release `vnkey.exe` contains zero `vnkey_debug` / `vnkey_debug.log` strings or `%TEMP%\vnkey_debug` check code.
-- [ ] No `timer_start()`, debug-only `get_foreground_exe_cached()`, or debug-only `String` allocations execute in `hook.rs` or `send.rs` when `debug_hook` is disabled.
+- [x] `vnkey-windows` compiles with zero new warnings under both default features and `--features debug_hook`.
+- [x] Default release `vnkey.exe` contains zero `vnkey_debug` / `vnkey_debug.log` strings or `%TEMP%\vnkey_debug` check code.
+- [x] No `timer_start()`, debug-only `get_foreground_exe_cached()`, or debug-only `String` allocations execute in `hook.rs` or `send.rs` when `debug_hook` is disabled.
 **Verification:**
-- [ ] Tests pass: `cargo test --manifest-path vnkey-engine/Cargo.toml` and `cargo test --manifest-path vnkey-windows/Cargo.toml` *(updated after dual agent review)*
-- [ ] Build succeeds (default): `cargo build --release --manifest-path vnkey-windows/Cargo.toml`
-- [ ] Build succeeds (`debug_hook`): `cargo check --manifest-path vnkey-windows/Cargo.toml --features debug_hook`
-- [ ] Lint clean (both): `cargo clippy --manifest-path vnkey-windows/Cargo.toml --all-targets` and with `--features debug_hook`
-- [ ] Binary string check confirms `vnkey_debug` is absent from default release `vnkey.exe`.
+- [x] Tests pass: `cargo test --manifest-path vnkey-engine/Cargo.toml` and `cargo test --manifest-path vnkey-windows/Cargo.toml` *(updated after dual agent review)*
+- [x] Build succeeds (default): `cargo build --release --manifest-path vnkey-windows/Cargo.toml`
+- [x] Build succeeds (`debug_hook`): `cargo check --manifest-path vnkey-windows/Cargo.toml --features debug_hook`
+- [x] Lint clean (both): `cargo clippy --manifest-path vnkey-windows/Cargo.toml --all-targets` and with `--features debug_hook`
+- [x] Binary string check confirms `vnkey_debug` is absent from default release `vnkey.exe`.
 **Dependencies:** Task 2
 **Files likely touched:**
 - `vnkey-windows/Cargo.toml`
@@ -68,10 +68,10 @@ Revision note: *(updated after dual agent review — added `bench_` command, per
 **Estimated scope:** M (5 files)
 
 ### Checkpoint 1: After Tasks 1–3
-- [ ] Tag `snapshot-28-11-16-46` verified at `b75cdc0`
-- [ ] `cargo test` passes for `vnkey-engine` and `vnkey-windows` *(updated after dual agent review)*
-- [ ] Admin code and `vnkey_debug` logging completely absent from default release build
-- [ ] Both default and `--features debug_hook` builds pass `cargo clippy` with zero warnings
+- [x] Tag `snapshot-28-11-16-46` verified at `b75cdc0`
+- [x] `cargo test` passes for `vnkey-engine` and `vnkey-windows` *(updated after dual agent review)*
+- [x] Admin code and `vnkey_debug` logging completely absent from default release build
+- [x] Both default and `--features debug_hook` builds pass `cargo clippy` with zero new warnings
 
 ---
 

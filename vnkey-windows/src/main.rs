@@ -148,9 +148,10 @@ fn main() {
         return;
     }
 
-    // Khởi tạo debug log (tạo file %TEMP%\vnkey_debug để bật)
+    // Khởi tạo debug log (chỉ có trong bản build `--features debug_hook`)
+    #[cfg(feature = "debug_hook")]
     debug_log::init();
-    debug_log::log("=== VnKey started ===");
+    dlog!("=== VnKey started ===");
 
     // Khởi tạo engine
     *ENGINE.lock().unwrap_or_else(|e| e.into_inner()) = Some(EngineState::new());
@@ -331,5 +332,19 @@ unsafe extern "system" fn wnd_proc(
             LRESULT(0)
         }
         _ => DefWindowProcW(hwnd, msg, wparam, lparam),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    #[cfg(not(feature = "debug_hook"))]
+    fn test_dlog_compiles_out_arguments_when_disabled() {
+        let evaluated = std::cell::Cell::new(false);
+        crate::dlog!("msg={}", {
+            evaluated.set(true);
+            "x"
+        });
+        assert!(!evaluated.get(), "dlog! must not evaluate arguments when debug_hook is off");
     }
 }
