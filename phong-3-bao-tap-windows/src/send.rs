@@ -5,7 +5,7 @@
 //! Console apps dùng WriteConsoleInputW cho ký tự Unicode (KEYEVENTF_UNICODE bị PSReadLine bỏ qua).
 //! Tất cả sự kiện được đánh dấu P3BT_INJECTED_TAG để hook bỏ qua.
 
-use crate::{PENDING_OUTPUT, P3BT_INJECTED_TAG};
+use crate::P3BT_INJECTED_TAG;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
@@ -146,27 +146,12 @@ pub fn is_self() -> bool {
     IS_SELF.load(Ordering::Relaxed)
 }
 
-pub fn send_pending_output() {
-    let pending = {
-        let Ok(mut guard) = PENDING_OUTPUT.lock() else { return };
-        guard.take()
-    };
-
-    if let Some(output) = pending {
-        if let Some(ref raw_bytes) = output.raw_bytes {
-            send_backspaces_and_raw(output.backspaces, raw_bytes);
-        } else {
-            send_backspaces_and_text(output.backspaces, &output.text);
-        }
-    }
-}
-
 /// Gửi đầu ra trực tiếp (gọi từ hook callback để chuyển ngay).
 pub fn send_output(backspaces: usize, text: &str, raw_bytes: Option<&[u8]>) {
     if let Some(raw) = raw_bytes {
-        send_backspaces_and_raw(backspaces, raw);
+        send_backspaces_with(backspaces, !raw.is_empty(), raw.iter().map(|&b| b as u16), "SEND_RAW");
     } else {
-        send_backspaces_and_text(backspaces, text);
+        send_backspaces_with(backspaces, !text.is_empty(), text.encode_utf16(), "SEND_TEXT");
     }
 }
 
@@ -174,15 +159,7 @@ pub fn send_output(backspaces: usize, text: &str, raw_bytes: Option<&[u8]>) {
 /// Đảm bảo backspace đi cùng đường SendInput như các ký tự,
 /// tránh VMware/RDP bị lệch luồng giữa native VK_BACK và KEYEVENTF_UNICODE.
 pub fn send_backspace() {
-    let inputs = [
-        make_key_input(VK_BACK, KEYBD_EVENT_FLAGS(0), P3BT_INJECTED_TAG),
-        make_key_input(VK_BACK, KEYEVENTF_KEYUP, P3BT_INJECTED_TAG),
-    ];
-    unsafe {
-        SENDING.store(true, Ordering::Relaxed);
-        SendInput(&inputs, std::mem::size_of::<INPUT>() as i32);
-        SENDING.store(false, Ordering::Relaxed);
-    }
+    send_key(VK_BACK);
 }
 
 /// Inject một phím VK bất kỳ qua SendInput (down+up).
@@ -223,9 +200,13 @@ fn build_backspace_inputs(inputs: &mut Vec<INPUT>, backspaces: usize, has_replac
     }
 }
 
-fn send_backspaces_and_text(backspaces: usize, text: &str) {
+fn send_backspaces_with<I>(backspaces: usize, has_text: bool, utf16_codes: I, _log_tag: &str)
+where
+    I: Iterator<Item = u16>,
+{
     if IS_CONSOLE.load(Ordering::Relaxed) {
-        send_console_output(backspaces, text.encode_utf16().collect::<Vec<u16>>().as_slice());
+        let chars: Vec<u16> = utf16_codes.collect();
+        send_console_output(backspaces, &chars);
         return;
     }
 
@@ -236,7 +217,7 @@ fn send_backspaces_and_text(backspaces: usize, text: &str) {
 
     // Firefox: gửi U+202F (empty char) trước để phá vỡ spell checker state.
     // Thêm 1 backspace để xóa U+202F. (Kỹ thuật từ OpenKey)
-    if fix_rec && backspaces > 0 && !text.is_empty() && !force_vk_back {
+    if fix_rec && backspaces > 0 && has_text && !force_vk_back {
         inputs.push(make_unicode_input(0x202F, KEYBD_EVENT_FLAGS(0), P3BT_INJECTED_TAG));
         inputs.push(make_unicode_input(0x202F, KEYEVENTF_KEYUP, P3BT_INJECTED_TAG));
         effective_backspaces = backspaces + 1;
@@ -244,10 +225,9 @@ fn send_backspaces_and_text(backspaces: usize, text: &str) {
         effective_backspaces = backspaces;
     }
 
-    build_backspace_inputs(&mut inputs, effective_backspaces, !text.is_empty());
+    build_backspace_inputs(&mut inputs, effective_backspaces, has_text);
 
-    // Văn bản dưới dạng ký tự Unicode (KEYEVENTF_UNICODE)
-    for ch in text.encode_utf16() {
+    for ch in utf16_codes {
         inputs.push(make_unicode_input(ch, KEYBD_EVENT_FLAGS(0), P3BT_INJECTED_TAG));
         inputs.push(make_unicode_input(ch, KEYEVENTF_KEYUP, P3BT_INJECTED_TAG));
     }
@@ -258,45 +238,7 @@ fn send_backspaces_and_text(backspaces: usize, text: &str) {
             SENDING.store(true, Ordering::Relaxed);
             SendInput(&inputs, std::mem::size_of::<INPUT>() as i32);
             SENDING.store(false, Ordering::Relaxed);
-            crate::dlog_elapsed!(t, "SEND_TEXT n={}", inputs.len());
-        }
-    }
-}
-
-fn send_backspaces_and_raw(backspaces: usize, raw_bytes: &[u8]) {
-    if IS_CONSOLE.load(Ordering::Relaxed) {
-        let chars: Vec<u16> = raw_bytes.iter().map(|&b| b as u16).collect();
-        send_console_output(backspaces, &chars);
-        return;
-    }
-
-    let mut inputs: Vec<INPUT> = Vec::new();
-    let fix_rec = FIX_RECOMMEND.load(Ordering::Relaxed);
-    let force_vk_back = USE_VK_BACK.load(Ordering::Relaxed);
-    let effective_backspaces;
-
-    if fix_rec && backspaces > 0 && !raw_bytes.is_empty() && !force_vk_back {
-        inputs.push(make_unicode_input(0x202F, KEYBD_EVENT_FLAGS(0), P3BT_INJECTED_TAG));
-        inputs.push(make_unicode_input(0x202F, KEYEVENTF_KEYUP, P3BT_INJECTED_TAG));
-        effective_backspaces = backspaces + 1;
-    } else {
-        effective_backspaces = backspaces;
-    }
-
-    build_backspace_inputs(&mut inputs, effective_backspaces, !raw_bytes.is_empty());
-
-    for &b in raw_bytes {
-        inputs.push(make_unicode_input(b as u16, KEYBD_EVENT_FLAGS(0), P3BT_INJECTED_TAG));
-        inputs.push(make_unicode_input(b as u16, KEYEVENTF_KEYUP, P3BT_INJECTED_TAG));
-    }
-
-    if !inputs.is_empty() {
-        unsafe {
-            crate::dlog_timer_start!(t);
-            SENDING.store(true, Ordering::Relaxed);
-            SendInput(&inputs, std::mem::size_of::<INPUT>() as i32);
-            SENDING.store(false, Ordering::Relaxed);
-            crate::dlog_elapsed!(t, "SEND_RAW n={}", inputs.len());
+            crate::dlog_elapsed!(t, "{} n={}", _log_tag, inputs.len());
         }
     }
 }

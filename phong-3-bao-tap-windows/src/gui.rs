@@ -2,7 +2,7 @@
 
 use crate::webview::{self, UiEvent};
 use crate::ENGINE;
-use phong_3_bao_tap_engine::app_charset::{CS_NAMES, cs_index, cs_value};
+use phong_3_bao_tap_engine::app_charset::{CS_NAMES, IM_NAMES, cs_index, cs_value};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -54,8 +54,7 @@ fn build_html(im: i32, cs: i32, spell: bool, free: bool, modern: bool,
         else { format!(r#"<option value="{i}">{n}</option>"#) }
     ).collect();
 
-    let im_names = ["Telex","Simple Telex","VNI","VIQR","MS Vietnamese"];
-    let im_opts: String = im_names.iter().enumerate().map(|(i, n)|
+    let im_opts: String = IM_NAMES.iter().enumerate().map(|(i, n)|
         if i == im as usize { format!(r#"<option value="{i}" selected>{n}</option>"#) }
         else { format!(r#"<option value="{i}">{n}</option>"#) }
     ).collect();

@@ -167,24 +167,16 @@ fn js_code_to_vk(code: &str) -> u32 {
 
 // ── Tên bảng mã / kiểu gõ ────────────────────────────────────────────────
 
-const CS_IDS: [i32; 12] = [0, 1, 2, 3, 5, 10, 20, 21, 22, 25, 40, 43];
-const CS_NAMES: [&str; 12] = ["Unicode","UTF-8","NCR Decimal","NCR Hex","CP-1258",
-    "VIQR","TCVN3 (ABC)","VPS","VISCII","VNU","VNI Windows","VNI Mac"];
-const IM_NAMES: [&str; 5] = ["Telex","Simple Telex","VNI","VIQR","MS Vietnamese"];
+use phong_3_bao_tap_engine::app_charset::{CS_IDS, CS_NAMES, IM_NAMES, im_name, try_cs_name};
 
 fn custom_label(ch: &CustomHotkey) -> String {
     match ch.kind {
-        HkKind::Cs => {
-            CS_IDS.iter().zip(CS_NAMES.iter())
-                .find(|(&id, _)| id == ch.id)
-                .map(|(_, &n)| format!("Bảng mã: {n}"))
-                .unwrap_or_else(|| format!("Bảng mã #{}", ch.id))
-        }
-        HkKind::Im => {
-            IM_NAMES.get(ch.id as usize)
-                .map(|n| format!("Kiểu gõ: {n}"))
-                .unwrap_or_else(|| format!("Kiểu gõ #{}", ch.id))
-        }
+        HkKind::Cs => try_cs_name(ch.id)
+            .map(|n| format!("Bảng mã: {n}"))
+            .unwrap_or_else(|| format!("Bảng mã #{}", ch.id)),
+        HkKind::Im => im_name(ch.id)
+            .map(|n| format!("Kiểu gõ: {n}"))
+            .unwrap_or_else(|| format!("Kiểu gõ #{}", ch.id)),
     }
 }
 

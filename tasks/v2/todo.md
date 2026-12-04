@@ -187,12 +187,12 @@ Deferred V3 spec: [tasks/v3/SPEC.md](../v3/SPEC.md)
 ### Task 12: Windows Table Consolidation, Dead Code Removal & `send.rs`/`hook.rs` Dedup
 **Description:** Reuse `Charset::from_id`, `app_charset::{CS_IDS, CS_NAMES, try_cs_name}`, and `IM_NAMES`/`im_name` across `converter.rs`, `hotkey.rs`, `main.rs`, and `hook.rs` (preserving `ConvSettings` `0..12` index semantics and `tray.rs` static `w!("...")` `PCWSTR` menu labels). Remove dead `PENDING_OUTPUT`, `WM_P3BT_OUTPUT`, `send_pending_output()`, the unreachable `wnd_proc` `WM_P3BT_UPDATE_ICON` arm (keeping the active `GetMessageW` loop handler for `PostThreadMessageW`), and unused `Win32_Graphics_Direct2D*`, `DirectWrite`, `Dxgi_Common`, `Foundation_Numerics`, and `Win32_UI_Controls` features in `Cargo.toml`. Make `send_backspace()` call `send_key(VK_BACK)`, unify shared `send_backspaces_and_text`/`send_backspaces_and_raw` logic, and extract a hook output-send helper.
 **Acceptance criteria:**
-- [ ] Zero duplicate `CS_IDS`, `CS_NAMES`, `IM_NAMES`, or `charset_from_id` tables remain in `phong-3-bao-tap-windows` (outside `tray.rs` static `PCWSTR` menu definitions).
-- [ ] Dead `PENDING_OUTPUT`/`WM_P3BT_OUTPUT`/`send_pending_output`, unreachable `wnd_proc` `WM_P3BT_UPDATE_ICON` arm, and unused `Cargo.toml` features are removed, while `PostThreadMessageW` tray icon updates continue working via `GetMessageW` loop.
-- [ ] `send.rs` and `hook.rs` compile cleanly and pass all tests.
+- [x] Zero duplicate `CS_IDS`, `CS_NAMES`, `IM_NAMES`, or `charset_from_id` tables remain in `phong-3-bao-tap-windows` (outside `tray.rs` static `PCWSTR` menu definitions).
+- [x] Dead `PENDING_OUTPUT`/`WM_P3BT_OUTPUT`/`send_pending_output`, unreachable `wnd_proc` `WM_P3BT_UPDATE_ICON` arm, and unused `Cargo.toml` features are removed, while `PostThreadMessageW` tray icon updates continue working via `GetMessageW` loop.
+- [x] `send.rs` and `hook.rs` compile cleanly and pass all tests.
 **Verification:**
-- [ ] Tests pass: `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml`
-- [ ] Build succeeds: `cargo check --manifest-path phong-3-bao-tap-windows\Cargo.toml --features debug_hook`
+- [x] Tests pass: `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml`
+- [x] Build succeeds: `cargo check --manifest-path phong-3-bao-tap-windows\Cargo.toml --features debug_hook`
 **Dependencies:** Tasks 6, 7, 8, 11
 **Files likely touched:**
 - `phong-3-bao-tap-windows/Cargo.toml`

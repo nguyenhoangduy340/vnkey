@@ -5,6 +5,7 @@ use crate::webview::{self, UiEvent};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{LazyLock, Mutex};
 
+use phong_3_bao_tap_engine::app_charset::{CS_IDS, CS_NAMES};
 use phong_3_bao_tap_engine::charset::Charset;
 use windows::Win32::Foundation::*;
 use windows::Win32::System::DataExchange::*;
@@ -29,21 +30,9 @@ pub static CONV_SETTINGS: LazyLock<Mutex<ConvSettings>> =
 
 static CONV_OPEN: AtomicBool = AtomicBool::new(false);
 
-const CS_IDS: [i32; 12] = [0, 1, 2, 3, 5, 10, 20, 21, 22, 25, 40, 43];
-const CS_LABELS: [&str; 12] = [
-    "Unicode", "UTF-8", "NCR Decimal", "NCR Hex", "CP-1258",
-    "VIQR", "TCVN3 (ABC)", "VPS", "VISCII", "VNU", "VNI Windows", "VNI Mac",
-];
-
-fn charset_from_id(id: i32) -> Charset {
-    match id {
-        0 => Charset::Unicode, 1 => Charset::Utf8,
-        2 => Charset::NcrDec, 3 => Charset::NcrHex,
-        5 => Charset::WinCP1258, 10 => Charset::Viqr,
-        20 => Charset::Tcvn3, 21 => Charset::Vps,
-        22 => Charset::Viscii, 25 => Charset::Isc, 40 => Charset::VniWin,
-        43 => Charset::VniMac, _ => Charset::Unicode,
-    }
+fn conv_charset_from_idx(idx: usize) -> Charset {
+    let id = CS_IDS.get(idx).copied().unwrap_or(0);
+    Charset::from_id(id).unwrap_or(Charset::Unicode)
 }
 
 // ── Chuyển mã clipboard (gọi từ WM_HOTKEY) ──────────────────────────────
@@ -56,10 +45,10 @@ pub fn convert_clipboard() {
     let from_id = CS_IDS.get(from_idx).copied().unwrap_or(0);
     let to_id = CS_IDS.get(to_idx).copied().unwrap_or(0);
     if from_id == to_id { return; }
-    let from_cs = charset_from_id(from_id);
-    let to_cs = charset_from_id(to_id);
-    let from_name = CS_LABELS.get(from_idx).unwrap_or(&"?");
-    let to_name = CS_LABELS.get(to_idx).unwrap_or(&"?");
+    let from_cs = conv_charset_from_idx(from_idx);
+    let to_cs = conv_charset_from_idx(to_idx);
+    let from_name = CS_NAMES.get(from_idx).unwrap_or(&"?");
+    let to_name = CS_NAMES.get(to_idx).unwrap_or(&"?");
     if let Some(text) = get_clipboard_text() {
         if let Some(converted) = do_convert(&text, from_cs, to_cs) {
             set_clipboard_text(&converted);
@@ -153,7 +142,7 @@ fn build_html() -> String {
     };
 
     let opts = |sel: usize| -> String {
-        CS_LABELS.iter().enumerate().map(|(i, n)|
+        CS_NAMES.iter().enumerate().map(|(i, n)|
             if i == sel { format!(r#"<option value="{i}" selected>{n}</option>"#) }
             else { format!(r#"<option value="{i}">{n}</option>"#) }
         ).collect()
@@ -253,11 +242,11 @@ fn handle_ipc(body: &str, proxy: tao::event_loop::EventLoopProxy<UiEvent>) {
                 let _ = proxy.send_event(UiEvent::Eval("setStatus('Bảng mã nguồn và đích giống nhau',false)".into()));
                 return;
             }
-            match do_convert(text, charset_from_id(from_id), charset_from_id(to_id)) {
+            match do_convert(text, conv_charset_from_idx(from_idx), conv_charset_from_idx(to_idx)) {
                 Some(result) => {
                     let escaped = result.replace('\\', "\\\\").replace('\'', "\\'").replace('\n', "\\n").replace('\r', "");
-                    let from_n = CS_LABELS.get(from_idx).unwrap_or(&"?");
-                    let to_n = CS_LABELS.get(to_idx).unwrap_or(&"?");
+                    let from_n = CS_NAMES.get(from_idx).unwrap_or(&"?");
+                    let to_n = CS_NAMES.get(to_idx).unwrap_or(&"?");
                     let _ = proxy.send_event(UiEvent::Eval(format!(
                         "setText('{}');setStatus('✔ Đã chuyển {} → {}',true)", escaped, from_n, to_n)));
                 }
@@ -279,11 +268,11 @@ fn handle_ipc(body: &str, proxy: tao::event_loop::EventLoopProxy<UiEvent>) {
             }
             match get_clipboard_text() {
                 Some(text) => {
-                    match do_convert(&text, charset_from_id(from_id), charset_from_id(to_id)) {
+                    match do_convert(&text, conv_charset_from_idx(from_idx), conv_charset_from_idx(to_idx)) {
                         Some(result) => {
                             set_clipboard_text(&result);
-                            let f = CS_LABELS.get(from_idx).unwrap_or(&"?");
-                            let t = CS_LABELS.get(to_idx).unwrap_or(&"?");
+                            let f = CS_NAMES.get(from_idx).unwrap_or(&"?");
+                            let t = CS_NAMES.get(to_idx).unwrap_or(&"?");
                             let _ = proxy.send_event(UiEvent::Eval(format!(
                                 "setStatus('✔ Clipboard: {} → {}',true)", f, t)));
                         }

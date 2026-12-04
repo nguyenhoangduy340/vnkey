@@ -15,14 +15,13 @@ mod send;
 mod webview;
 
 use std::sync::Mutex;
+use phong_3_bao_tap_engine::app_charset::{im_name, try_cs_name};
 use phong_3_bao_tap_engine::{Engine, InputMethod, Options};
 
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::Win32::Foundation::*;
 use windows::core::*;
 
-/// Tin nhắn tuỳ chỉnh để gửi ký tự qua SendInput
-pub const WM_P3BT_OUTPUT: u32 = WM_USER + 1;
 /// Tin nhắn tuỳ chỉnh cho lệnh menu tray
 pub const WM_P3BT_TRAY: u32 = WM_USER + 2;
 
@@ -32,7 +31,7 @@ pub const P3BT_INJECTED_TAG: usize = 0x50334254;
 /// Tin nhắn mở cửa sổ cấu hình (từ instance thứ 2)
 pub const WM_P3BT_SHOW_CONFIG: u32 = WM_USER + 3;
 
-/// Tin nhắn cập nhật icon tray khi chuyển chế độ
+/// Tin nhắn cập nhật icon tray khi chuyển chế độ (qua PostThreadMessageW)
 pub const WM_P3BT_UPDATE_ICON: u32 = WM_USER + 4;
 
 /// Tin nhắn đăng ký lại phím tắt (chạy trên thread chính)
@@ -40,15 +39,6 @@ pub const WM_P3BT_REREGISTER_HOTKEYS: u32 = WM_USER + 5;
 
 /// Trạng thái engine toàn cục, bảo vệ bởi mutex
 pub static ENGINE: Mutex<Option<EngineState>> = Mutex::new(None);
-
-/// Dữ liệu đầu ra chờ gửi sau khi hook trả về
-pub static PENDING_OUTPUT: Mutex<Option<PendingOutput>> = Mutex::new(None);
-
-pub struct PendingOutput {
-    pub backspaces: usize,
-    pub text: String,
-    pub raw_bytes: Option<Vec<u8>>,
-}
 
 pub struct EngineState {
     pub engine: Engine,
@@ -198,9 +188,7 @@ fn main() {
     unsafe {
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, HWND::default(), 0, 0).as_bool() {
-            if msg.message == WM_P3BT_OUTPUT {
-                send::send_pending_output();
-            } else if msg.message == WM_P3BT_UPDATE_ICON {
+            if msg.message == WM_P3BT_UPDATE_ICON {
                 let viet_mode = msg.wParam.0 != 0;
                 tray::update_tray_icon(hwnd, viet_mode);
             }
@@ -249,21 +237,12 @@ unsafe extern "system" fn wnd_proc(
     lparam: LPARAM,
 ) -> LRESULT {
     match msg {
-        WM_P3BT_OUTPUT => {
-            send::send_pending_output();
-            LRESULT(0)
-        }
         WM_P3BT_TRAY => {
             tray::handle_tray_message(hwnd, lparam);
             LRESULT(0)
         }
         WM_P3BT_SHOW_CONFIG => {
             gui::open_config_window();
-            LRESULT(0)
-        }
-        WM_P3BT_UPDATE_ICON => {
-            let viet_mode = wparam.0 != 0;
-            tray::update_tray_icon(hwnd, viet_mode);
             LRESULT(0)
         }
         WM_P3BT_REREGISTER_HOTKEYS => {
@@ -296,11 +275,7 @@ unsafe extern "system" fn wnd_proc(
                             }
                         }
                         config::save();
-                        let cs_names = ["Unicode","UTF-8","NCR Decimal","NCR Hex","","CP-1258",
-                            "","","","","VIQR","","","","","","","","","","TCVN3 (ABC)",
-                            "VPS","VISCII","","","VNU","","","","","","","","","","","","","","","VNI Windows",
-                            "","","VNI Mac"];
-                        let name = cs_names.get(ch.id as usize).unwrap_or(&"?");
+                        let name = try_cs_name(ch.id).unwrap_or("?");
                         osd::show(&format!("Bảng mã: {name}"));
                     }
                     HkKind::Im => {
@@ -310,8 +285,7 @@ unsafe extern "system" fn wnd_proc(
                             }
                         }
                         config::save();
-                        let im_names = ["Telex","Simple Telex","VNI","VIQR","MS Vietnamese"];
-                        let name = im_names.get(ch.id as usize).unwrap_or(&"?");
+                        let name = im_name(ch.id).unwrap_or("?");
                         osd::show(&format!("Kiểu gõ: {name}"));
                     }
                 }

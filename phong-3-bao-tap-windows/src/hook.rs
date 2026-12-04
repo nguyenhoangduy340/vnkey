@@ -402,16 +402,7 @@ unsafe extern "system" fn ll_keyboard_proc(
                         state.sync_options();
                         let result = state.engine.process(trigger_code);
                         if result.processed && (result.backspaces > 0 || !result.output.is_empty()) {
-                            let utf8_text = String::from_utf8_lossy(&result.output).to_string();
-                            let effective_cs = crate::app_charset::get_current_app_charset()
-                                .unwrap_or(state.output_charset);
-                            let (text, raw_bytes) = convert_output(&utf8_text, effective_cs);
-                            let backs = effective_backspaces(
-                                result.backspaces,
-                                result.backspaces_bytes,
-                                effective_cs,
-                                raw_bytes.is_some(),
-                            );
+                            let (backs, text, raw_bytes) = prepare_hook_output(&result, state.output_charset);
                             drop(guard);
                             crate::send::send_output(backs, &text, raw_bytes.as_deref());
                         }
@@ -443,16 +434,7 @@ unsafe extern "system" fn ll_keyboard_proc(
                         state.sync_options();
                         let result = state.engine.process(0x20);
                         if result.processed && (result.backspaces > 0 || !result.output.is_empty()) {
-                            let utf8_text = String::from_utf8_lossy(&result.output).to_string();
-                            let effective_cs = crate::app_charset::get_current_app_charset()
-                                .unwrap_or(state.output_charset);
-                            let (text, raw_bytes) = convert_output(&utf8_text, effective_cs);
-                            let backs = effective_backspaces(
-                                result.backspaces,
-                                result.backspaces_bytes,
-                                effective_cs,
-                                raw_bytes.is_some(),
-                            );
+                            let (backs, text, raw_bytes) = prepare_hook_output(&result, state.output_charset);
                             drop(guard);
                             crate::send::send_output(backs, &text, raw_bytes.as_deref());
                             crate::dlog_elapsed!(hook_start, "HOOK_TOTAL");
@@ -516,16 +498,7 @@ unsafe extern "system" fn ll_keyboard_proc(
             }
 
             if result.processed && (result.backspaces > 0 || !result.output.is_empty()) {
-                let utf8_text = String::from_utf8_lossy(&result.output).to_string();
-                let effective_cs = crate::app_charset::get_current_app_charset()
-                    .unwrap_or(state.output_charset);
-                let (text, raw_bytes) = convert_output(&utf8_text, effective_cs);
-                let backs = effective_backspaces(
-                    result.backspaces,
-                    result.backspaces_bytes,
-                    effective_cs,
-                    raw_bytes.is_some(),
-                );
+                let (backs, text, raw_bytes) = prepare_hook_output(&result, state.output_charset);
                 drop(guard);
                 crate::dlog!("  SEND_OUTPUT backs={} text={:?}", backs, text);
                 crate::send::send_output(backs, &text, raw_bytes.as_deref());
@@ -570,17 +543,7 @@ unsafe fn handle_backspace(
             let result = state.engine.process_backspace();
 
             if result.processed && result.backspaces > 1 {
-                let utf8_text = String::from_utf8_lossy(&result.output).to_string();
-                let cs = crate::app_charset::get_current_app_charset()
-                    .unwrap_or(state.output_charset);
-                let (text, raw_bytes) = convert_output(&utf8_text, cs);
-                let backs = effective_backspaces(
-                    result.backspaces,
-                    result.backspaces_bytes,
-                    cs,
-                    raw_bytes.is_some(),
-                );
-                send_data = Some((backs, text, raw_bytes));
+                send_data = Some(prepare_hook_output(&result, state.output_charset));
             }
         }
     }
@@ -645,27 +608,27 @@ fn effective_backspaces(
     }
 }
 
+fn prepare_hook_output(
+    result: &phong_3_bao_tap_engine::engine::ProcessResult,
+    default_cs: i32,
+) -> (usize, String, Option<Vec<u8>>) {
+    let utf8_text = String::from_utf8_lossy(&result.output).to_string();
+    let effective_cs = crate::app_charset::get_current_app_charset().unwrap_or(default_cs);
+    let (text, raw_bytes) = convert_output(&utf8_text, effective_cs);
+    let backs = effective_backspaces(
+        result.backspaces,
+        result.backspaces_bytes,
+        effective_cs,
+        raw_bytes.is_some(),
+    );
+    (backs, text, raw_bytes)
+}
+
 /// Chuyển đầu ra UTF-8 của engine sang bảng mã đích.
 /// Trả (text, raw_bytes): nếu raw_bytes là Some, gửi byte thô thay vì Unicode.
 fn convert_output(utf8_text: &str, charset_id: i32) -> (String, Option<Vec<u8>>) {
-    let charset = match charset_id {
-        0 => Charset::Unicode,
-        1 => Charset::Utf8,
-        2 => Charset::NcrDec,
-        3 => Charset::NcrHex,
-        5 => Charset::WinCP1258,
-        10 => Charset::Viqr,
-        20 => Charset::Tcvn3,
-        21 => Charset::Vps,
-        22 => Charset::Viscii,
-        23 => Charset::Bkhcm1,
-        24 => Charset::VietwareF,
-        25 => Charset::Isc,
-        40 => Charset::VniWin,
-        41 => Charset::Bkhcm2,
-        42 => Charset::VietwareX,
-        43 => Charset::VniMac,
-        _ => return (utf8_text.to_string(), None),
+    let Some(charset) = Charset::from_id(charset_id) else {
+        return (utf8_text.to_string(), None);
     };
 
     // Với bảng mã họ Unicode, gửi dưới dạng UTF-16
