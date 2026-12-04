@@ -32,7 +32,7 @@ Quy tắc này áp dụng trong tất cả các không gian của dự án (issu
 
 ## Thực thi
 
-Các trường hợp vi phạm có thể được báo cáo qua [GitHub Issues](https://github.com/marixdev/vnkey/issues). Người duy trì sẽ xem xét và xử lý mọi khiếu nại một cách bảo mật.
+Các trường hợp vi phạm có thể được báo cáo qua GitHub Issues của dự án. Người duy trì sẽ xem xét và xử lý mọi khiếu nại một cách bảo mật.
 
 ## Nguồn gốc
 

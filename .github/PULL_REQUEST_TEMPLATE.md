@@ -11,15 +11,12 @@
 
 ## Nền tảng ảnh hưởng
 
-- [ ] Engine (ảnh hưởng tất cả)
-- [ ] Windows
-- [ ] macOS
-- [ ] Linux (Fcitx5)
-- [ ] Linux (IBus)
+- [ ] Engine (phong-3-bao-tap-engine)
+- [ ] Windows (phong-3-bao-tap-windows)
 
 ## Kiểm tra
 
-- [ ] `cargo test` pass trong `vnkey-engine`
+- [ ] `cargo test` pass trong `phong-3-bao-tap-engine` và `phong-3-bao-tap-windows`
 - [ ] Đã test thủ công trên nền tảng liên quan
 
 ## Issue liên quan

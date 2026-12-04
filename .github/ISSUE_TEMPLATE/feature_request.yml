@@ -1,5 +1,5 @@
 name: Đề xuất tính năng / Feature Request
-description: Đề xuất tính năng mới cho VnKey
+description: Đề xuất tính năng mới cho Phong 3 Bão Táp
 labels: ["enhancement"]
 body:
   - type: dropdown
@@ -9,10 +9,7 @@ body:
       multiple: true
       options:
         - Windows
-        - macOS
-        - Linux (Fcitx5)
-        - Linux (IBus)
-        - Tất cả / All
+        - Engine (phong-3-bao-tap-engine)
     validations:
       required: true
 

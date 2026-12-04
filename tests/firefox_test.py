@@ -2,7 +2,7 @@
 """
 Firefox Multi-Version Vietnamese Input Test
 ============================================
-Tải và test gõ tiếng Việt (VnKey) trên nhiều phiên bản Firefox khác nhau.
+Tải và test gõ tiếng Việt (Phong 3 Bão Táp) trên nhiều phiên bản Firefox khác nhau.
 
 Yêu cầu:
     pip install selenium
@@ -181,7 +181,7 @@ def run_selenium_test(firefox_path, test_cases, timeout=30):
         return None
 
     # Tạo profile tạm
-    profile_dir = Path(tempfile.mkdtemp(prefix="vnkey_fx_"))
+    profile_dir = Path(tempfile.mkdtemp(prefix="p3bt_fx_"))
     create_profile(profile_dir)
 
     options = Options()
@@ -202,7 +202,7 @@ def run_selenium_test(firefox_path, test_cases, timeout=30):
         # Mở trang test đơn giản
         html = """<!DOCTYPE html>
 <html><body>
-<h3>VnKey Firefox Test</h3>
+<h3>Phong 3 Bão Táp Firefox Test</h3>
 <div id="tests"></div>
 <script>
 var container = document.getElementById('tests');
@@ -224,7 +224,7 @@ for (var i = 0; i < %d; i++) {
         html_path.write_text(html, encoding="utf-8")
         driver.get(f"file:///{html_path.as_posix()}")
 
-        time.sleep(1)  # Chờ VnKey hook bắt foreground
+        time.sleep(1)  # Chờ Phong 3 Bão Táp hook bắt foreground
 
         for i, (keys, expected, desc) in enumerate(test_cases):
             input_el = driver.find_element(By.ID, f"test_{i}")
@@ -236,7 +236,7 @@ for (var i = 0; i < %d; i++) {
                 input_el.send_keys(ch)
                 time.sleep(0.03)  # 30ms giữa các phím
 
-            time.sleep(0.3)  # Chờ VnKey xử lý xong
+            time.sleep(0.3)  # Chờ Phong 3 Bão Táp xử lý xong
 
             actual = input_el.get_attribute("value")
             passed = actual == expected
@@ -282,7 +282,7 @@ def run_sendkeys_test(firefox_path, test_cases):
         return None
 
     # Mở Firefox với URL
-    profile_dir = Path(tempfile.mkdtemp(prefix="vnkey_fx_"))
+    profile_dir = Path(tempfile.mkdtemp(prefix="p3bt_fx_"))
     create_profile(profile_dir)
 
     html = """<!DOCTYPE html><html><body>
@@ -376,7 +376,7 @@ def print_summary(all_results):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Test gõ tiếng Việt (VnKey) trên nhiều phiên bản Firefox"
+        description="Test gõ tiếng Việt (Phong 3 Bão Táp) trên nhiều phiên bản Firefox"
     )
     parser.add_argument(
         "--versions", nargs="+", default=[],

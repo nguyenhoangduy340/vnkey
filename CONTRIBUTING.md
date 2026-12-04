@@ -1,20 +1,20 @@
-# Đóng góp cho VnKey
+# Đóng góp cho Phong 3 Bão Táp
 
-Cảm ơn bạn quan tâm đến VnKey! Dưới đây là hướng dẫn để đóng góp cho dự án.
+Cảm ơn bạn quan tâm đến Phong 3 Bão Táp (`phong-3-bao-tap`)! Dưới đây là hướng dẫn để đóng góp cho dự án.
 
 ## Báo lỗi (Bug Report)
 
-Mở [issue mới](https://github.com/marixdev/vnkey/issues/new?template=bug_report.yml) với các thông tin:
+Mở issue mới với mẫu `bug_report.yml` kèm các thông tin:
 
 - Hệ điều hành và phiên bản Windows (VD: Windows 11 24H2, Windows 10 22H2)
-- Phiên bản VnKey
+- Phiên bản Phong 3 Bão Táp
 - Kiểu gõ đang dùng (Telex, VNI, …)
 - Các bước để tái hiện lỗi
 - Kết quả mong đợi vs kết quả thực tế
 
 ## Đề xuất tính năng
 
-Mở [issue mới](https://github.com/marixdev/vnkey/issues/new?template=feature_request.yml) mô tả tính năng bạn muốn và lý do.
+Mở issue mới với mẫu `feature_request.yml` mô tả tính năng bạn muốn và lý do.
 
 ## Gửi Pull Request
 
@@ -22,7 +22,7 @@ Mở [issue mới](https://github.com/marixdev/vnkey/issues/new?template=feature
 2. Đặt tên branch rõ ràng: `fix/ten-loi` hoặc `feat/tinh-nang-moi`
 3. Đảm bảo code biên dịch thành công và test pass:
    ```bash
-   cd vnkey-engine && cargo test
+   cd phong-3-bao-tap-engine && cargo test
    ```
 4. Mỗi PR nên tập trung vào **một vấn đề duy nhất**
 5. Viết commit message rõ ràng theo format:
@@ -34,11 +34,11 @@ Mở [issue mới](https://github.com/marixdev/vnkey/issues/new?template=feature
 ## Kiến trúc dự án
 
 ```
-vnkey-engine/    Rust     Core engine
-vnkey-windows/   Rust     Ứng dụng Windows (Win32 + WebView2)
+phong-3-bao-tap-engine/    Rust     Core engine
+phong-3-bao-tap-windows/   Rust     Ứng dụng Windows (Win32 + WebView2)
 ```
 
-- **vnkey-engine** là thư viện xử lý tiếng Việt cốt lõi dùng chung cho `vnkey-windows`.
+- **phong-3-bao-tap-engine** là thư viện xử lý tiếng Việt cốt lõi dùng chung cho `phong-3-bao-tap-windows`.
 
 ## Môi trường phát triển
 
@@ -47,7 +47,7 @@ vnkey-windows/   Rust     Ứng dụng Windows (Win32 + WebView2)
 
 ### Windows
 ```powershell
-cd vnkey-windows
+cd phong-3-bao-tap-windows
 cargo build --release
 ```
 
@@ -57,4 +57,4 @@ Dự án tuân theo [Quy tắc ứng xử](CODE_OF_CONDUCT.md). Bằng việc đ
 
 ## Giấy phép
 
-VnKey sử dụng [GPL-3.0](LICENSE). Mọi đóng góp đều được phát hành theo giấy phép này.
+Phong 3 Bão Táp sử dụng [GPL-3.0](LICENSE). Mọi đóng góp đều được phát hành theo giấy phép này.

@@ -71,12 +71,12 @@ Deferred V3 spec: [tasks/v3/SPEC.md](../v3/SPEC.md)
 ### Task 5: Update CI Workflow, Docs, Templates & Test Script
 **Description:** Update `.github/workflows/build.yml` (paths, `phong-3-bao-tap.exe`, artifact names, `cargo test`, remove `marixdev`/SignPath `vnkey` slugs; strict `cargo clippy -- -D warnings` CI step is added in Task 13 once Batch 3 clears all warnings), `README.md` (rebrand to Phong 3 Bão Táp, remove `vnkey.app`/`marixdev` Code Signing Policy/org links, keep GPL-3.0-or-later license & fork attribution), `CHANGELOG.md` (add top `## 1.0.3-p3bt — 2026-12-04` release section above historical entries), `tests/firefox_test.py`, `.github/ISSUE_TEMPLATE/*`, `.github/PULL_REQUEST_TEMPLATE.md`, `CODE_OF_CONDUCT.md`, `CONTRIBUTING.md`, and `SECURITY.md`. Refresh the CodeGraph index after directory renames.
 **Acceptance criteria:**
-- [ ] `.github/workflows/build.yml` builds `phong-3-bao-tap-windows/target/release/phong-3-bao-tap.exe` and runs `cargo test`.
-- [ ] `README.md`, `CHANGELOG.md`, GitHub templates, and community docs reflect `phong-3-bao-tap` / `Phong 3 Bão Táp` and GPL-3.0 fork attribution with zero `vnkey.app` or `marixdev/vnkey` links.
-- [ ] `codegraph status` reflects the renamed paths with 0 errors.
+- [x] `.github/workflows/build.yml` builds `phong-3-bao-tap-windows/target/release/phong-3-bao-tap.exe` and runs `cargo test`.
+- [x] `README.md`, `CHANGELOG.md`, GitHub templates, and community docs reflect `phong-3-bao-tap` / `Phong 3 Bão Táp` and GPL-3.0 fork attribution with zero `vnkey.app` or `marixdev/vnkey` links.
+- [x] `codegraph status` reflects the renamed paths with 0 errors.
 **Verification:**
-- [ ] `cargo build --release --manifest-path phong-3-bao-tap-windows\Cargo.toml` succeeds and produces `phong-3-bao-tap.exe`.
-- [ ] `Select-String` check confirms zero `vnkey.app` or `marixdev/vnkey` links remain in runtime UI, templates, or CI.
+- [x] `cargo build --release --manifest-path phong-3-bao-tap-windows\Cargo.toml` succeeds and produces `phong-3-bao-tap.exe`.
+- [x] `Select-String` check confirms zero `vnkey.app` or `marixdev/vnkey` links remain in runtime UI, templates, or CI.
 **Dependencies:** Tasks 1–4
 **Files likely touched:**
 - `.github/workflows/build.yml`, `.github/ISSUE_TEMPLATE/bug_report.yml`, `.github/ISSUE_TEMPLATE/feature_request.yml`, `.github/PULL_REQUEST_TEMPLATE.md`
@@ -84,9 +84,9 @@ Deferred V3 spec: [tasks/v3/SPEC.md](../v3/SPEC.md)
 **Estimated scope:** M (repo docs, templates & CI)
 
 ### Checkpoint 1: After Batch 1 (Tasks 1–5)
-- [ ] `cargo test` passes in both `phong-3-bao-tap-engine` (44) and `phong-3-bao-tap-windows` (15)
-- [ ] `cargo build --release --manifest-path phong-3-bao-tap-windows\Cargo.toml` produces `phong-3-bao-tap.exe` (and `--features debug_hook` compiles)
-- [ ] Zero `VnKey`/`vnkey` identifiers remain in runtime UI, OS identifiers, templates, or CI
+- [x] `cargo test` passes in both `phong-3-bao-tap-engine` (44) and `phong-3-bao-tap-windows` (15)
+- [x] `cargo build --release --manifest-path phong-3-bao-tap-windows\Cargo.toml` produces `phong-3-bao-tap.exe` (and `--features debug_hook` compiles)
+- [x] Zero `VnKey`/`vnkey` identifiers remain in runtime UI, OS identifiers, templates, or CI
 
 ---
 

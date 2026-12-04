@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.3-p3bt — 2026-12-04
+
+### Phong 3 Bão Táp (`phong-3-bao-tap`)
+- Đổi tên toàn bộ dự án, gói Rust, file thực thi (`phong-3-bao-tap.exe`), FFI (`p3bt_*`), danh mục cấu hình (`%APPDATA%\phong-3-bao-tap`), khóa khởi động (`Phong3BaoTap`), tên cửa sổ/mutex/log sang **Phong 3 Bão Táp** (`phong-3-bao-tap`), phát triển từ mã nguồn mở VnKey (GPL-3.0-or-later).
+
 ## 1.0.3 — 2026-04-02
 
 ### vnkey-engine

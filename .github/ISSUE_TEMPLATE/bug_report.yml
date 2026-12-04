@@ -1,5 +1,5 @@
 name: Báo lỗi / Bug Report
-description: Báo cáo lỗi để giúp cải thiện VnKey
+description: Báo cáo lỗi để giúp cải thiện Phong 3 Bão Táp
 labels: ["bug"]
 body:
   - type: input
@@ -11,10 +11,10 @@ body:
       required: true
 
   - type: input
-    id: vnkey-version
+    id: app-version
     attributes:
-      label: Phiên bản VnKey
-      placeholder: "VD: 1.0.2"
+      label: Phiên bản Phong 3 Bão Táp
+      placeholder: "VD: 1.0.3"
     validations:
       required: true
 

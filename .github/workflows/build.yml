@@ -27,13 +27,18 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            vnkey-engine/target
-            vnkey-windows/target
+            phong-3-bao-tap-engine/target
+            phong-3-bao-tap-windows/target
           key: windows-cargo-${{ hashFiles('**/Cargo.lock') }}
 
-      - name: Build vnkey-windows
+      - name: Run tests
         run: |
-          cd vnkey-windows
+          cargo test --manifest-path phong-3-bao-tap-engine/Cargo.toml
+          cargo test --manifest-path phong-3-bao-tap-windows/Cargo.toml
+
+      - name: Build phong-3-bao-tap-windows
+        run: |
+          cd phong-3-bao-tap-windows
           cargo build --release
 
       - name: Sign with SignPath
@@ -42,12 +47,12 @@ jobs:
         with:
           api-token: '${{ secrets.SIGNPATH_API_TOKEN }}'
           organization-id: '${{ secrets.SIGNPATH_ORG_ID }}'
-          project-slug: 'vnkey'
+          project-slug: 'phong-3-bao-tap'
           signing-policy-slug: 'release-signing'
-          artifact-configuration-slug: 'vnkey-exe'
+          artifact-configuration-slug: 'phong-3-bao-tap-exe'
           github-artifact-id: ''
-          input-artifact-path: 'vnkey-windows/target/release/vnkey.exe'
-          output-artifact-path: 'vnkey-windows/target/release/vnkey.exe'
+          input-artifact-path: 'phong-3-bao-tap-windows/target/release/phong-3-bao-tap.exe'
+          output-artifact-path: 'phong-3-bao-tap-windows/target/release/phong-3-bao-tap.exe'
           wait-for-completion: true
           wait-for-completion-timeout-in-seconds: 600
         continue-on-error: true
@@ -57,14 +62,14 @@ jobs:
         with:
           vt_api_key: ${{ secrets.VT_API_KEY }}
           files: |
-            vnkey-windows/target/release/vnkey.exe
+            phong-3-bao-tap-windows/target/release/phong-3-bao-tap.exe
         id: virustotal
         continue-on-error: true
 
       - name: Save VirusTotal analysis link
         if: steps.virustotal.outputs.analysis != ''
         run: |
-          echo "${{ steps.virustotal.outputs.analysis }}" > vnkey-windows/target/release/virustotal.txt
+          echo "${{ steps.virustotal.outputs.analysis }}" > phong-3-bao-tap-windows/target/release/virustotal.txt
 
       - name: Package Ede fonts
         run: |
@@ -75,16 +80,16 @@ jobs:
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
-          name: vnkey-windows
+          name: phong-3-bao-tap-windows
           path: |
-            vnkey-windows/target/release/vnkey.exe
+            phong-3-bao-tap-windows/target/release/phong-3-bao-tap.exe
 
       - name: Upload VirusTotal report
-        if: hashFiles('vnkey-windows/target/release/virustotal.txt') != ''
+        if: hashFiles('phong-3-bao-tap-windows/target/release/virustotal.txt') != ''
         uses: actions/upload-artifact@v4
         with:
-          name: vnkey-windows-vt
-          path: vnkey-windows/target/release/virustotal.txt
+          name: phong-3-bao-tap-windows-vt
+          path: phong-3-bao-tap-windows/target/release/virustotal.txt
 
       - name: Upload Ede fonts
         uses: actions/upload-artifact@v4
@@ -109,8 +114,8 @@ jobs:
       - name: Collect release files
         run: |
           mkdir release
-          cp artifacts/vnkey-windows/vnkey.exe release/ || true
-          cp artifacts/vnkey-windows-vt/virustotal.txt release/ || true
+          cp artifacts/phong-3-bao-tap-windows/phong-3-bao-tap.exe release/ || true
+          cp artifacts/phong-3-bao-tap-windows-vt/virustotal.txt release/ || true
           cp artifacts/ede-fonts/*.zip release/ || true
           ls -lh release/
 
