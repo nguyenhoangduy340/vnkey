@@ -2,6 +2,7 @@
 
 use crate::webview::{self, UiEvent};
 use crate::ENGINE;
+use phong_3_bao_tap_engine::app_charset::{CS_NAMES, cs_index, cs_value};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -16,12 +17,6 @@ pub fn open_config_window() {
         GUI_OPEN.store(false, Ordering::Relaxed);
     });
 }
-
-// ── CSS index ↔ charset id ──────────────────────────────────────────────────
-
-const CS_IDS: [i32; 11] = [0, 1, 2, 3, 5, 10, 20, 21, 22, 40, 43];
-fn cs_index(cs: i32) -> usize { CS_IDS.iter().position(|&v| v == cs).unwrap_or(0) }
-fn cs_value(idx: usize) -> i32 { CS_IDS.get(idx).copied().unwrap_or(0) }
 
 // ── Auto-start (registry) ───────────────────────────────────────────────────
 
@@ -54,9 +49,7 @@ fn set_auto_start(enable: bool) {
 fn build_html(im: i32, cs: i32, spell: bool, free: bool, modern: bool,
               ede: bool, macro_en: bool, auto_start: bool) -> String {
     let cs_idx = cs_index(cs);
-    let cs_names = ["Unicode","UTF-8","NCR Decimal","NCR Hex","CP-1258",
-        "VIQR","TCVN3 (ABC)","VPS","VISCII","VNU","VNI Windows","VNI Mac"];
-    let cs_opts: String = cs_names.iter().enumerate().map(|(i, n)|
+    let cs_opts: String = CS_NAMES.iter().enumerate().map(|(i, n)|
         if i == cs_idx { format!(r#"<option value="{i}" selected>{n}</option>"#) }
         else { format!(r#"<option value="{i}">{n}</option>"#) }
     ).collect();
@@ -983,5 +976,29 @@ mod tests {
 
         let summary = format_import_summary(&stats);
         assert!(summary.contains('1'));
+    }
+
+    #[test]
+    fn test_gui_charset_mapping_matches_app_charset() {
+        use phong_3_bao_tap_engine::app_charset::{CS_IDS, CS_NAMES};
+
+        assert_eq!(CS_IDS.len(), 12);
+        assert_eq!(CS_NAMES.len(), 12);
+
+        for (idx, (&id, &name)) in CS_IDS.iter().zip(CS_NAMES.iter()).enumerate() {
+            assert_eq!(cs_value(idx), id, "index {idx} ({name}) mapped to wrong charset id");
+            assert_eq!(cs_index(id), idx, "charset id {id} ({name}) mapped to wrong dropdown index");
+            let html = build_html(0, id, true, true, true, false, false, false);
+            let expected_opt = format!(r#"<option value="{idx}" selected>{name}</option>"#);
+            assert!(html.contains(&expected_opt), "missing selected option {expected_opt}");
+        }
+
+        // Regression check for previously drifted indices 9..11
+        assert_eq!(CS_NAMES[9], "VNU");
+        assert_eq!(cs_value(9), 25);
+        assert_eq!(CS_NAMES[10], "VNI Windows");
+        assert_eq!(cs_value(10), 40);
+        assert_eq!(CS_NAMES[11], "VNI Mac");
+        assert_eq!(cs_value(11), 43);
     }
 }

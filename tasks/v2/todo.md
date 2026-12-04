@@ -95,10 +95,10 @@ Deferred V3 spec: [tasks/v3/SPEC.md](../v3/SPEC.md)
 ### Task 6: Fix `gui.rs` `VNU` (`25`) Charset Mapping Bug
 **Description:** Remove the drifted 11-item `CS_IDS`, `cs_index`, `cs_value`, and `cs_names` in `phong-3-bao-tap-windows/src/gui.rs` and reuse `phong_3_bao_tap_engine::app_charset::{CS_IDS, CS_NAMES, cs_index, cs_value}`. Add a unit test verifying every index `0..12` (especially `VNU = 25`, `VNI Windows = 40`, `VNI Mac = 43`) round-trips accurately.
 **Acceptance criteria:**
-- [ ] `gui.rs` uses `phong_3_bao_tap_engine::app_charset` for charset dropdown options and `"cs"` IPC handling.
-- [ ] Unit test verifies `VNU` maps to `25`, `VNI Windows` maps to `40`, and `VNI Mac` maps to `43`.
+- [x] `gui.rs` uses `phong_3_bao_tap_engine::app_charset` for charset dropdown options and `"cs"` IPC handling.
+- [x] Unit test verifies `VNU` maps to `25`, `VNI Windows` maps to `40`, and `VNI Mac` maps to `43`.
 **Verification:**
-- [ ] Tests pass: `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml`
+- [x] Tests pass: `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml`
 **Dependencies:** Task 3
 **Files likely touched:**
 - `phong-3-bao-tap-windows/src/gui.rs`

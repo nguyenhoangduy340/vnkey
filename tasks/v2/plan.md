@@ -59,7 +59,7 @@ Detailed acceptance criteria, verification commands, and file lists live in [tod
 - [x] Both renamed crates compile and pass all 44 + 15 tests; release `phong-3-bao-tap.exe` builds; grep confirms zero unintended `vnkey`/`VnKey` identifiers in source/UI/CI
 
 ### Phase 2: Batch 2 — Critical & Required Fixes
-- [ ] Task 6: Fix `gui.rs` `VNU` (`25`) / `VNI Windows` / `VNI Mac` charset bug using `app_charset`
+- [x] Task 6: Fix `gui.rs` `VNU` (`25`) / `VNI Windows` / `VNI Mac` charset bug using `app_charset`
 - [ ] Task 7: Fix `blacklist.rs` `HANDLE` leak (`OwnedHandle`), poison panic, and uncached `hook.rs` foreground lookup
 - [ ] Task 8: Pass `result.backspaces_bytes` for double-byte charsets (`40..=43`) in `hook.rs`
 - [ ] Task 9: Fix `gui.rs` `Gõ tắt` cross-thread modal lifetime checks and `vi_bs` off-by-1 + navigation `vi_reset`
