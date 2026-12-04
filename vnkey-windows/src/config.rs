@@ -73,8 +73,8 @@ impl Default for ConfigFile {
             conv_to: 1,
             toggle_vk: 0,
             toggle_mods: 0,
-            hk_conv_vk: Some(0),
-            hk_conv_mods: Some(0),
+            hk_conv_vk: None,
+            hk_conv_mods: None,
             conv_hotkey_vk: None,
             conv_hotkey_mod: None,
             custom_hotkeys: Vec::new(),
@@ -147,19 +147,27 @@ pub fn load_from_dir(dir: &Path) {
                 .is_some_and(|obj| obj.contains_key(legacy_admin_key));
 
             if has_legacy_macros || has_legacy_admin {
-                needs_rewrite = true;
                 let bak_path = dir.join("config.json.bak");
-                if !bak_path.exists() {
-                    let _ = write_atomic(&bak_path, data.as_bytes());
-                }
+                let bak_ok = if bak_path.exists() {
+                    true
+                } else {
+                    write_atomic(&bak_path, data.as_bytes()).is_ok()
+                };
 
                 // Di chuyển bảng gõ tắt cũ từ `config.json` sang `macros.txt` (một lần)
                 let macros_path = dir.join("macros.txt");
-                if has_legacy_macros && !macros_path.exists() {
-                    if let Some(legacy_macros_val) = raw_val.get("macros") {
-                        migrate_legacy_macros_to_file(legacy_macros_val, &macros_path);
+                let migrate_ok = if has_legacy_macros && !macros_path.exists() {
+                    match raw_val.get("macros") {
+                        Some(legacy_macros_val) => {
+                            migrate_legacy_macros_to_file(legacy_macros_val, &macros_path).is_ok()
+                        }
+                        None => true,
                     }
-                }
+                } else {
+                    true
+                };
+
+                needs_rewrite = bak_ok && migrate_ok;
             }
 
             let has_custom_hk = raw_val
@@ -193,14 +201,14 @@ pub fn load_from_dir(dir: &Path) {
     }
 }
 
-fn migrate_legacy_macros_to_file(val: &serde_json::Value, macros_path: &Path) {
+fn migrate_legacy_macros_to_file(val: &serde_json::Value, macros_path: &Path) -> Result<(), String> {
     let entries: Vec<LegacyMacroEntry> = match val {
         serde_json::Value::Array(_) => serde_json::from_value(val.clone()).unwrap_or_default(),
         serde_json::Value::String(s) => serde_json::from_str(s).unwrap_or_default(),
         _ => Vec::new(),
     };
     if entries.is_empty() {
-        return;
+        return Ok(());
     }
 
     let mut table = MacroTable::new();
@@ -209,8 +217,9 @@ fn migrate_legacy_macros_to_file(val: &serde_json::Value, macros_path: &Path) {
     }
     if !table.is_empty() {
         let evkey = table.to_evkey_text(true);
-        let _ = write_atomic(macros_path, evkey.as_bytes());
+        write_atomic(macros_path, evkey.as_bytes())?;
     }
+    Ok(())
 }
 
 fn apply_config(cfg: &ConfigFile, apply_custom_hotkeys: bool) {
@@ -511,6 +520,12 @@ mod tests {
             assert!(s.macro_enabled);
             assert!(!s.engine.options.auto_non_vn_restore);
             assert_eq!(s.engine.macro_table.lookup("q"), Some("say \"hi\""));
+
+            let hk = crate::hotkey::HOTKEY_SETTINGS.lock().unwrap();
+            assert_eq!(hk.conv_vk, 66);
+            assert_eq!(hk.conv_mods, 2);
+            assert_eq!(hk.custom.len(), 1);
+            assert_eq!(hk.custom[0].vk, 65);
         });
     }
 

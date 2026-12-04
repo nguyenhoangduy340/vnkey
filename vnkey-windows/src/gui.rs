@@ -313,34 +313,32 @@ fn build_macro_html(macros_json: &str) -> String {
     let safe_json = macros_json.replace("</", "<\\/");
     let body = format!(
         r##"
-<div class="container" style="gap:8px">
+<div class="container" style="height:100vh;gap:8px">
   <div style="font-weight:600;font-size:14px">Gõ tắt (Auto-text)</div>
   <div style="font-size:11px;color:var(--text-dim);line-height:1.4">
     Chỉ mở rộng khi đang bật chế độ Tiếng Việt (V). Quy tắc viết hoa: bc → báo cáo, Bc → Báo cáo, BC → BÁO CÁO, T2 → Thứ hai.
   </div>
   <div style="display:flex;gap:8px;align-items:center">
-    <input id="mk" placeholder="Viết tắt" style="flex:1;padding:4px 8px;border:1px solid var(--border);border-radius:4px;background:var(--bg-card);color:var(--text);font-size:12px">
-    <input id="mv" placeholder="Nội dung thay thế" style="flex:2;padding:4px 8px;border:1px solid var(--border);border-radius:4px;background:var(--bg-card);color:var(--text);font-size:12px">
+    <input id="mk" placeholder="Viết tắt" style="flex:1;padding:4px 8px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text);font-size:12px">
+    <input id="mv" placeholder="Nội dung thay thế" style="flex:2;padding:4px 8px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text);font-size:12px">
     <button onclick="addMacro()" style="padding:4px 12px;border:1px solid var(--accent);border-radius:4px;background:var(--accent);color:#fff;cursor:pointer;font-size:12px">Thêm</button>
   </div>
   <div style="display:flex;gap:8px;align-items:center">
-    <input id="search" placeholder="Tìm kiếm viết tắt hoặc nội dung..." oninput="onSearch()" style="flex:1;padding:4px 8px;border:1px solid var(--border);border-radius:4px;background:var(--bg-card);color:var(--text);font-size:12px">
+    <input id="search" placeholder="Tìm kiếm viết tắt hoặc nội dung..." oninput="onSearch()" style="flex:1;padding:4px 8px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text);font-size:12px">
   </div>
-  <div id="list" style="flex:1;overflow-y:auto;border:1px solid var(--border);border-radius:4px;background:var(--bg-card);font-size:12px"></div>
-  <div id="pager" style="display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--text-dim)">
-    <div style="display:flex;gap:6px;align-items:center">
-      <button id="prevBtn" onclick="prevPage()" style="padding:2px 8px;border:1px solid var(--border);border-radius:4px;background:var(--bg-card);color:var(--text);cursor:pointer;font-size:11px">‹ Trước</button>
-      <span id="pagerInfo">Trang 1/1 (0 mục)</span>
-      <button id="nextBtn" onclick="nextPage()" style="padding:2px 8px;border:1px solid var(--border);border-radius:4px;background:var(--bg-card);color:var(--text);cursor:pointer;font-size:11px">Sau ›</button>
-    </div>
-    <span id="status" style="max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></span>
+  <div id="list" style="flex:1;min-height:0;overflow-y:auto;border:1px solid var(--border);border-radius:4px;background:var(--surface);font-size:12px"></div>
+  <div id="pager" style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text-dim)">
+    <button id="prevBtn" onclick="prevPage()" style="padding:2px 8px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text);cursor:pointer;font-size:11px">‹ Trước</button>
+    <span id="pagerInfo">Trang 1/1 (0 mục)</span>
+    <button id="nextBtn" onclick="nextPage()" style="padding:2px 8px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text);cursor:pointer;font-size:11px">Sau ›</button>
   </div>
+  <div id="status" style="min-height:14px;font-size:11px;line-height:1.35;word-break:break-word"></div>
   <div style="display:flex;gap:8px;justify-content:space-between">
     <div style="display:flex;gap:8px">
-      <button onclick="cmd({{cmd:'macro_import'}})" style="padding:4px 12px;border:1px solid var(--border);border-radius:4px;background:var(--bg-card);color:var(--text);cursor:pointer;font-size:12px">Nhập EVKey...</button>
-      <button onclick="cmd({{cmd:'macro_export'}})" style="padding:4px 12px;border:1px solid var(--border);border-radius:4px;background:var(--bg-card);color:var(--text);cursor:pointer;font-size:12px">Xuất EVKey...</button>
+      <button onclick="cmd({{cmd:'macro_import'}})" style="padding:4px 12px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text);cursor:pointer;font-size:12px">Nhập EVKey...</button>
+      <button onclick="cmd({{cmd:'macro_export'}})" style="padding:4px 12px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text);cursor:pointer;font-size:12px">Xuất EVKey...</button>
     </div>
-    <button onclick="cmd({{cmd:'macro_close'}})" style="padding:4px 16px;border:1px solid var(--border);border-radius:4px;background:var(--bg-card);color:var(--text);cursor:pointer;font-size:12px">Đóng</button>
+    <button onclick="cmd({{cmd:'macro_close'}})" style="padding:4px 16px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text);cursor:pointer;font-size:12px">Đóng</button>
   </div>
 </div>
 <script>
@@ -732,6 +730,29 @@ fn handle_macro_export(proxy: tao::event_loop::EventLoopProxy<UiEvent>, owner_hw
     });
 }
 
+fn find_macro_entry(
+    table: &vnkey_engine::macro_table::MacroTable,
+    key: &str,
+) -> Option<(String, String)> {
+    let target_lower = key.trim().to_lowercase();
+    table
+        .iter()
+        .find(|(k, _)| k.to_lowercase() == target_lower)
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+}
+
+fn rollback_macro_entry(
+    table: &mut vnkey_engine::macro_table::MacroTable,
+    prev_entry: Option<(String, String)>,
+    added_key: Option<&str>,
+) {
+    if let Some((old_k, old_v)) = prev_entry {
+        let _ = table.add(&old_k, &old_v);
+    } else if let Some(k) = added_key {
+        let _ = table.remove(k);
+    }
+}
+
 fn handle_macro_ipc(
     body: &str,
     proxy: tao::event_loop::EventLoopProxy<UiEvent>,
@@ -752,13 +773,7 @@ fn handle_macro_ipc(
                     eval_status(&proxy, "Engine chưa sẵn sàng.", true);
                     return;
                 };
-                let trimmed_key = key.trim();
-                let prev = s
-                    .engine
-                    .macro_table
-                    .iter()
-                    .find(|(k, _)| k.eq_ignore_ascii_case(trimmed_key))
-                    .map(|(k, v)| (k.to_string(), v.to_string()));
+                let prev = find_macro_entry(&s.engine.macro_table, key);
                 match apply_macro_add(&mut s.engine.macro_table, key, value) {
                     Ok(pair) => (pair, prev),
                     Err(err) => {
@@ -772,11 +787,7 @@ fn handle_macro_ipc(
             if let Err(err) = crate::config::save_macros() {
                 if let Ok(mut g) = ENGINE.lock() {
                     if let Some(s) = g.as_mut() {
-                        if let Some((old_k, old_v)) = prev_entry {
-                            let _ = s.engine.macro_table.add(&old_k, &old_v);
-                        } else {
-                            let _ = s.engine.macro_table.remove(&stored.0);
-                        }
+                        rollback_macro_entry(&mut s.engine.macro_table, prev_entry, Some(&stored.0));
                     }
                 }
                 eval_status(&proxy, &err, true);
@@ -799,12 +810,7 @@ fn handle_macro_ipc(
                 let Some(s) = g.as_mut() else {
                     return;
                 };
-                let prev = s
-                    .engine
-                    .macro_table
-                    .iter()
-                    .find(|(k, _)| k.eq_ignore_ascii_case(key))
-                    .map(|(k, v)| (k.to_string(), v.to_string()));
+                let prev = find_macro_entry(&s.engine.macro_table, key);
                 if !s.engine.macro_table.remove(key) {
                     return;
                 }
@@ -814,9 +820,7 @@ fn handle_macro_ipc(
             if let Err(err) = crate::config::save_macros() {
                 if let Ok(mut g) = ENGINE.lock() {
                     if let Some(s) = g.as_mut() {
-                        if let Some((old_k, old_v)) = prev_entry {
-                            let _ = s.engine.macro_table.add(&old_k, &old_v);
-                        }
+                        rollback_macro_entry(&mut s.engine.macro_table, prev_entry, None);
                     }
                 }
                 eval_status(&proxy, &err, true);
@@ -901,6 +905,11 @@ mod tests {
     #[test]
     fn test_macro_html_has_search_pagination_hints_and_import_export() {
         let html = build_macro_html("[]");
+        assert!(html.contains("height:100vh"));
+        assert!(html.contains("min-height:0"));
+        assert!(html.contains("var(--surface)"));
+        assert!(!html.contains("--bg-card"));
+        assert!(!html.contains("max-width:260px"));
         assert!(html.contains("id=\"search\""));
         assert!(html.contains("id=\"pager\""));
         assert!(html.contains("50"));
@@ -910,6 +919,20 @@ mod tests {
         assert!(html.contains("macro_export"));
         assert!(html.contains("Tiếng Việt"));
         assert!(html.contains("T2"));
+    }
+
+    #[test]
+    fn test_macro_unicode_lookup_and_rollback() {
+        let mut table = MacroTable::new();
+        assert!(table.add("đc", "địa chỉ"));
+        let prev = find_macro_entry(&table, "Đc");
+        assert_eq!(prev, Some(("đc".to_string(), "địa chỉ".to_string())));
+
+        let (added_k, _) = apply_macro_add(&mut table, "Đc", "tạm thời").unwrap();
+        assert_eq!(table.lookup("đc"), Some("tạm thời"));
+
+        rollback_macro_entry(&mut table, prev, Some(&added_k));
+        assert_eq!(table.lookup("đc"), Some("địa chỉ"));
     }
 
     #[test]

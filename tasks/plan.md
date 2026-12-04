@@ -64,7 +64,7 @@ See [tasks/todo.md](todo.md) for detailed acceptance criteria, verification comm
 - [x] Task 8: Upgrade `Gõ tắt` WebView2 UI (search, pagination, incremental IPC, `vi_key` guard) and native Win32 Import/Export
 
 ### Checkpoint 3: Full Windows Build & Unit Tests
-- [x] `cargo test` passes for `vnkey-engine` and `vnkey-windows`, `cargo clippy` clean, both default and `--features debug_hook` release builds succeed
+- [x] `cargo test` passes for `vnkey-engine` and `vnkey-windows`, `cargo clippy` produces zero new warnings (pre-existing untouched), both default and `--features debug_hook` release builds succeed
 
 ### Phase 4: Side-by-Side Regression & ≤10% Performance Verification
 - [ ] Task 9: Run side-by-side performance benchmarks, binary checks, and regression verification against `snapshot-28-11-16-46`

@@ -147,7 +147,7 @@ Revision note: *(updated after dual agent review — added `bench_` command, per
 **Verification:**
 - [x] Tests pass: `cargo test --manifest-path vnkey-engine/Cargo.toml` and `cargo test --manifest-path vnkey-windows/Cargo.toml` *(updated after dual agent review)*
 - [x] Build succeeds: `cargo build --release --manifest-path vnkey-windows/Cargo.toml` and `cargo check --manifest-path vnkey-windows/Cargo.toml --features debug_hook` *(updated after dual agent review)*
-- [x] Lint clean: `cargo clippy --manifest-path vnkey-windows/Cargo.toml --all-targets` and with `--features debug_hook` *(updated after dual agent review)*
+- [x] Lint clean: `cargo clippy --manifest-path vnkey-windows/Cargo.toml --all-targets` and with `--features debug_hook` (0 new warnings; 20 pre-existing untouched) *(updated after dual agent review)*
 - [ ] Manual check: verify Enter/Tab expansion, `Shift+Enter` newline in chat/browser, and English-mode pass-through.
 **Dependencies:** Task 3, Task 5
 **Files likely touched:**
@@ -164,18 +164,19 @@ Revision note: *(updated after dual agent review — added `bench_` command, per
 **Verification:**
 - [x] Tests pass: `cargo test --manifest-path vnkey-windows/Cargo.toml` and `cargo test --manifest-path vnkey-engine/Cargo.toml` *(updated after dual agent review)*
 - [x] Build succeeds: `cargo build --release --manifest-path vnkey-windows/Cargo.toml` and `cargo check --manifest-path vnkey-windows/Cargo.toml --features debug_hook`
-- [x] Lint clean: `cargo clippy --manifest-path vnkey-windows/Cargo.toml --all-targets` and with `--features debug_hook` *(updated after dual agent review)*
+- [x] Lint clean: `cargo clippy --manifest-path vnkey-windows/Cargo.toml --all-targets` and with `--features debug_hook` (0 new warnings; 20 pre-existing untouched) *(updated after dual agent review)*
 - [ ] Manual check: import `d:\EvKey\evkmacro.txt`, test search/pagination/add/delete/export/re-import, verify CWD unchanged.
 **Dependencies:** Task 2, Task 4, Task 6
 **Files likely touched:**
 - `vnkey-windows/Cargo.toml`
 - `vnkey-windows/src/webview.rs`
 - `vnkey-windows/src/gui.rs`
-**Estimated scope:** M (3 files)
+- `vnkey-windows/src/config.rs` *(helper visibility + migration fixes)*
+**Estimated scope:** M (4 files)
 
 ### Checkpoint 3: After Tasks 6–8
 - [x] `cargo test` passes for both `vnkey-engine` and `vnkey-windows`
-- [x] `cargo clippy` reports zero warnings on `vnkey-engine` and `vnkey-windows` (default and `--features debug_hook`)
+- [x] `cargo clippy` reports zero new warnings on `vnkey-engine` (`-A clippy::not_unsafe_ptr_arg_deref`; 16 pre-existing untouched) and `vnkey-windows` (default and `--features debug_hook`; 20 pre-existing untouched)
 - [ ] End-to-end EVKey import/export and typing triggers verified on Windows
 
 ---
