@@ -302,6 +302,33 @@ fn process_vi_key_for_macro_editor(state: &mut crate::EngineState, ascii: u8) ->
     (r.backspaces, t)
 }
 
+fn process_vi_bs_for_macro_editor(
+    r: &phong_3_bao_tap_engine::engine::ProcessResult,
+) -> Option<(usize, String)> {
+    if r.processed && r.backspaces > 1 {
+        let t = String::from_utf8_lossy(&r.output).to_string();
+        Some((r.backspaces.saturating_sub(1), t))
+    } else {
+        None
+    }
+}
+
+fn is_macro_window_alive_with<F: FnOnce(isize) -> bool>(
+    macro_open: bool,
+    owner_hwnd: isize,
+    is_window: F,
+) -> bool {
+    macro_open && owner_hwnd != 0 && is_window(owner_hwnd)
+}
+
+fn is_macro_window_alive(owner_hwnd: isize) -> bool {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::IsWindow;
+    is_macro_window_alive_with(MACRO_OPEN.load(Ordering::Acquire), owner_hwnd, |h| unsafe {
+        IsWindow(HWND(h as *mut std::ffi::c_void)).as_bool()
+    })
+}
+
 fn build_macro_html(macros_json: &str) -> String {
     let safe_json = macros_json.replace("</", "<\\/");
     let body = format!(
@@ -419,7 +446,7 @@ window.__p3bt_apply = function(b, t){{
   var el = document.activeElement;
   if (!el || el.selectionStart === undefined) return;
   var p = el.selectionStart, v = el.value;
-  var before = v.substring(0, p - b), after = v.substring(p);
+  var before = v.substring(0, Math.max(0, p - b)), after = v.substring(p);
   el.value = before + t + after;
   el.selectionStart = el.selectionEnd = before.length + t.length;
   el.dispatchEvent(new Event('input', {{bubbles:true}}));
@@ -434,7 +461,7 @@ document.addEventListener('keydown', function(e){{
     if (el.id === 'mk' || el.id === 'mv') {{ e.preventDefault(); addMacro(); }}
     return;
   }}
-  if (e.key === 'Tab' || e.key === 'Escape') {{ cmd({{cmd:'vi_reset'}}); return; }}
+  if (['Tab','Escape','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown','Delete'].indexOf(e.key) >= 0) {{ cmd({{cmd:'vi_reset'}}); return; }}
   if (e.key === ' ') {{ cmd({{cmd:'vi_space'}}); return; }}
   if (e.key.length !== 1) return;
   var c = e.key.charCodeAt(0);
@@ -465,6 +492,17 @@ fn eval_status(proxy: &tao::event_loop::EventLoopProxy<UiEvent>, msg: &str, is_e
     let _ = proxy.send_event(UiEvent::Eval(format!(
         "window.__macro_status({msg_json}, {is_err})"
     )));
+}
+
+fn eval_macro_status(
+    proxy: &tao::event_loop::EventLoopProxy<UiEvent>,
+    owner_hwnd: isize,
+    msg: &str,
+    is_err: bool,
+) {
+    if is_macro_window_alive(owner_hwnd) {
+        eval_status(proxy, msg, is_err);
+    }
 }
 
 fn to_wide_null(s: &str) -> Vec<u16> {
@@ -624,11 +662,14 @@ fn handle_macro_import(proxy: tao::event_loop::EventLoopProxy<UiEvent>, owner_hw
         let Some(path) = pick_evkey_open_file(owner_hwnd) else {
             return;
         };
+        if !is_macro_window_alive(owner_hwnd) {
+            return;
+        }
 
         let bytes = match std::fs::read(&path) {
             Ok(b) => b,
             Err(e) => {
-                eval_status(&proxy, &format!("Không thể đọc tệp: {e}"), true);
+                eval_macro_status(&proxy, owner_hwnd, &format!("Không thể đọc tệp: {e}"), true);
                 return;
             }
         };
@@ -636,22 +677,29 @@ fn handle_macro_import(proxy: tao::event_loop::EventLoopProxy<UiEvent>, owner_hw
         let (new_table, stats) = match prepare_evkey_import(&bytes) {
             Ok(res) => res,
             Err(err) => {
-                eval_status(&proxy, &err, true);
+                eval_macro_status(&proxy, owner_hwnd, &err, true);
                 return;
             }
         };
+
+        if !is_macro_window_alive(owner_hwnd) {
+            return;
+        }
 
         let existing_count = {
             let g = ENGINE.lock().unwrap_or_else(|e| e.into_inner());
             g.as_ref().map(|s| s.engine.macro_table.len()).unwrap_or(0)
         };
         if existing_count > 0 && !confirm_replace_macros(owner_hwnd, existing_count, stats.imported) {
-            eval_status(&proxy, "Đã hủy nhập bảng gõ tắt.", false);
+            eval_macro_status(&proxy, owner_hwnd, "Đã hủy nhập bảng gõ tắt.", false);
+            return;
+        }
+        if !is_macro_window_alive(owner_hwnd) {
             return;
         }
 
         if let Err(err) = crate::config::backup_macros_if_exists() {
-            eval_status(&proxy, &err, true);
+            eval_macro_status(&proxy, owner_hwnd, &err, true);
             return;
         }
 
@@ -659,12 +707,12 @@ fn handle_macro_import(proxy: tao::event_loop::EventLoopProxy<UiEvent>, owner_hw
             let mut g = match ENGINE.lock() {
                 Ok(g) => g,
                 Err(_) => {
-                    eval_status(&proxy, "Không thể khóa trạng thái engine.", true);
+                    eval_macro_status(&proxy, owner_hwnd, "Không thể khóa trạng thái engine.", true);
                     return;
                 }
             };
             let Some(s) = g.as_mut() else {
-                eval_status(&proxy, "Engine chưa sẵn sàng.", true);
+                eval_macro_status(&proxy, owner_hwnd, "Engine chưa sẵn sàng.", true);
                 return;
             };
             let prev = std::mem::replace(&mut s.engine.macro_table, new_table);
@@ -678,15 +726,17 @@ fn handle_macro_import(proxy: tao::event_loop::EventLoopProxy<UiEvent>, owner_hw
                     s.engine.macro_table = prev_table;
                 }
             }
-            eval_status(&proxy, &err, true);
+            eval_macro_status(&proxy, owner_hwnd, &err, true);
             return;
         }
 
-        let summary = format!("Nhập thành công — {}", format_import_summary(&stats));
-        let summary_json = serde_json::to_string(&summary).unwrap_or_else(|_| "\"\"".to_string());
-        let _ = proxy.send_event(UiEvent::Eval(format!(
-            "window.__macro_replaced({macros_json}, {summary_json})"
-        )));
+        if is_macro_window_alive(owner_hwnd) {
+            let summary = format!("Nhập thành công — {}", format_import_summary(&stats));
+            let summary_json = serde_json::to_string(&summary).unwrap_or_else(|_| "\"\"".to_string());
+            let _ = proxy.send_event(UiEvent::Eval(format!(
+                "window.__macro_replaced({macros_json}, {summary_json})"
+            )));
+        }
     });
 }
 
@@ -710,15 +760,20 @@ fn handle_macro_export(proxy: tao::event_loop::EventLoopProxy<UiEvent>, owner_hw
                     s.engine.macro_table.len(),
                 ),
                 None => {
-                    eval_status(&proxy, "Engine chưa sẵn sàng.", true);
+                    eval_macro_status(&proxy, owner_hwnd, "Engine chưa sẵn sàng.", true);
                     return;
                 }
             }
         };
 
         match std::fs::write(&path, evkey_text.as_bytes()) {
-            Ok(()) => eval_status(&proxy, &format!("Đã xuất {count} mục gõ tắt ra tệp."), false),
-            Err(e) => eval_status(&proxy, &format!("Lỗi khi lưu tệp xuất: {e}"), true),
+            Ok(()) => eval_macro_status(
+                &proxy,
+                owner_hwnd,
+                &format!("Đã xuất {count} mục gõ tắt ra tệp."),
+                false,
+            ),
+            Err(e) => eval_macro_status(&proxy, owner_hwnd, &format!("Lỗi khi lưu tệp xuất: {e}"), true),
         }
     });
 }
@@ -860,12 +915,11 @@ fn handle_macro_ipc(
             if let Ok(mut g) = ENGINE.lock() {
                 if let Some(s) = g.as_mut() {
                     let r = s.engine.process_backspace();
-                    if r.processed && r.backspaces > 1 {
-                        let t = String::from_utf8_lossy(&r.output).to_string();
+                    if let Some((backs, text)) = process_vi_bs_for_macro_editor(&r) {
                         let js = format!(
                             "window.__p3bt_apply({},{})",
-                            r.backspaces,
-                            serde_json::to_string(&t).unwrap_or_default()
+                            backs,
+                            serde_json::to_string(&text).unwrap_or_default()
                         );
                         let _ = proxy.send_event(UiEvent::Eval(js));
                     }
@@ -1000,5 +1054,51 @@ mod tests {
         assert_eq!(cs_value(10), 40);
         assert_eq!(CS_NAMES[11], "VNI Mac");
         assert_eq!(cs_value(11), 43);
+    }
+
+    #[test]
+    fn test_macro_editor_vi_bs_adjustment_and_navigation_reset() {
+        let mut state = crate::EngineState::new();
+        // Type "hoafn" -> "hoàn" (modern_style=false puts tone on 'a' in 'oàn'), then backspace
+        // deletes 'n' and engine repositions tone: "hòa" -> backspaces=3, output="òa"
+        state.modern_style = false;
+        state.sync_options();
+        for ch in "hoafn".bytes() {
+            let _ = process_vi_key_for_macro_editor(&mut state, ch);
+        }
+        let r = state.engine.process_backspace();
+        assert!(r.processed && r.backspaces > 1, "expected tone reposition on backspace, got {:?}", (r.processed, r.backspaces));
+        let (adj_backs, text) = process_vi_bs_for_macro_editor(&r).expect("should emit adjustment");
+        // Native browser Backspace already deleted 1 char, so JS must delete backspaces - 1
+        assert_eq!(adj_backs, r.backspaces - 1);
+        assert!(!text.is_empty());
+
+        // Single-char backspace (backspaces <= 1) returns None (browser Backspace alone handles it)
+        let r_plain = phong_3_bao_tap_engine::engine::ProcessResult {
+            backspaces: 1,
+            backspaces_bytes: 1,
+            output: Vec::new(),
+            out_type: phong_3_bao_tap_engine::engine::OutputType::Char,
+            processed: true,
+        };
+        assert!(process_vi_bs_for_macro_editor(&r_plain).is_none());
+
+        // HTML guards negative slice and emits vi_reset for all navigation/delete keys
+        let html = build_macro_html("[]");
+        assert!(html.contains("Math.max(0, p - b)"));
+        for nav in [
+            "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown",
+            "Home", "End", "PageUp", "PageDown", "Delete",
+        ] {
+            assert!(html.contains(nav), "missing vi_reset navigation key {nav}");
+        }
+    }
+
+    #[test]
+    fn test_macro_modal_lifetime_guard() {
+        assert!(!is_macro_window_alive_with(false, 123, |_| true));
+        assert!(!is_macro_window_alive_with(true, 0, |_| true));
+        assert!(!is_macro_window_alive_with(true, 123, |_| false));
+        assert!(is_macro_window_alive_with(true, 123, |h| h == 123));
     }
 }

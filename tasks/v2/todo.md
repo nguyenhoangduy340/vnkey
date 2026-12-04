@@ -135,11 +135,11 @@ Deferred V3 spec: [tasks/v3/SPEC.md](../v3/SPEC.md)
 ### Task 9: Fix `Gõ tắt` Dialog Lifetime Guard & `vi_bs` Off-by-1
 **Description:** Guard `handle_macro_import` in `gui.rs` against window closure (`IsWindow` + `MACRO_OPEN`) **both** after `pick_evkey_open_file` (before `confirm_replace_macros`) **and** after `confirm_replace_macros` (before `backup_macros_if_exists` and `ENGINE` mutation), plus before `UiEvent::Eval`; in `handle_macro_export`, allow writing the already-confirmed file to disk and guard `eval_status` on `MACRO_OPEN`/`IsWindow`. Fix `Gõ tắt` `vi_bs` so it sends `r.backspaces.saturating_sub(1)` when `r.backspaces > 1` with `Math.max(0, p - b)` in `window.__p3bt_apply`, and emit `vi_reset` on `ArrowLeft`/`ArrowRight`/`ArrowUp`/`ArrowDown`/`Home`/`End`/`PageUp`/`PageDown`/`Delete`. Add unit tests for `vi_bs` adjustment and modal lifetime helper.
 **Acceptance criteria:**
-- [ ] Closing `Gõ tắt` while Open/Confirm dialog is active prevents `MessageBoxW` on a destroyed `HWND` and aborts `ENGINE` mutation cleanly.
-- [ ] Backspacing inside `Gõ tắt` on a tone-reposition word deletes the exact expected character count without deleting 1 extra character.
-- [ ] Arrow/Home/End/PageUp/PageDown/Delete keys inside `Gõ tắt` emit `vi_reset`.
+- [x] Closing `Gõ tắt` while Open/Confirm dialog is active prevents `MessageBoxW` on a destroyed `HWND` and aborts `ENGINE` mutation cleanly.
+- [x] Backspacing inside `Gõ tắt` on a tone-reposition word deletes the exact expected character count without deleting 1 extra character.
+- [x] Arrow/Home/End/PageUp/PageDown/Delete keys inside `Gõ tắt` emit `vi_reset`.
 **Verification:**
-- [ ] Tests pass: `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml`
+- [x] Tests pass: `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml`
 **Dependencies:** Task 3
 **Files likely touched:**
 - `phong-3-bao-tap-windows/src/gui.rs`

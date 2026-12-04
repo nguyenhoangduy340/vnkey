@@ -62,7 +62,7 @@ Detailed acceptance criteria, verification commands, and file lists live in [tod
 - [x] Task 6: Fix `gui.rs` `VNU` (`25`) / `VNI Windows` / `VNI Mac` charset bug using `app_charset`
 - [x] Task 7: Fix `blacklist.rs` `HANDLE` leak (`OwnedHandle`), poison panic, and uncached `hook.rs` foreground lookup
 - [x] Task 8: Pass `result.backspaces_bytes` for double-byte charsets (`40..=43`) in `hook.rs`
-- [ ] Task 9: Fix `gui.rs` `Gõ tắt` cross-thread modal lifetime checks and `vi_bs` off-by-1 + navigation `vi_reset`
+- [x] Task 9: Fix `gui.rs` `Gõ tắt` cross-thread modal lifetime checks and `vi_bs` off-by-1 + navigation `vi_reset`
 - [ ] Task 10: Mark `p3bt_process`, `p3bt_backspace`, and `p3bt_add_macro` as `unsafe extern "C"` in `ffi.rs`
 
 ### Checkpoint 2: After Batch 2 (Tasks 6–10)
