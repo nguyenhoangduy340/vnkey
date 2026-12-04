@@ -769,4 +769,54 @@ mod tests {
         assert_eq!(res_mai2.backspaces, 4);
         assert_eq!(res_mai2.backspaces_bytes, 5); // 'm'(1) + 'ã'(2) + 'i'(1) + '2'(1)
     }
+
+    fn run_engine_bench(macro_count: usize, macro_enabled: bool, iters: usize) -> f64 {
+        let mut engine = Engine::new();
+        engine.set_input_method(InputMethod::Telex);
+        engine.set_viet_mode(true);
+        engine.options.macro_enabled = macro_enabled;
+        for i in 0..macro_count {
+            let key = format!("k{i:04}");
+            let val = format!("giá trị {i}");
+            assert!(engine.macro_table.add(&key, &val));
+        }
+
+        let words = [
+            "tieengs ", "vieejt ", "dduwowcj ", "khong ", "k0001 ", "k0500 ", "k1023 ",
+            "nguowif ", "thuowngf ", "xinchao ",
+        ];
+        let total_keys: usize = words.iter().map(|w| w.len()).sum::<usize>() * iters;
+
+        for w in &words {
+            for b in w.bytes() {
+                let _ = engine.process(b as u32);
+            }
+            engine.reset();
+        }
+
+        let start = std::time::Instant::now();
+        for _ in 0..iters {
+            for w in &words {
+                for b in w.bytes() {
+                    let _ = std::hint::black_box(engine.process(b as u32));
+                }
+                engine.reset();
+            }
+        }
+        start.elapsed().as_nanos() as f64 / (total_keys as f64)
+    }
+
+    #[test]
+    fn bench_engine_process_latency() {
+        let iters = 2000;
+        let ns_0 = run_engine_bench(0, false, iters);
+        let ns_1024_off = run_engine_bench(1024, false, iters);
+        let ns_1024_on = run_engine_bench(1024, true, iters);
+        let ns_2048_on = run_engine_bench(2048, true, iters);
+        println!("dev_0_macros_ns_per_key={ns_0:.2}");
+        println!("dev_1024_macros_off_ns_per_key={ns_1024_off:.2}");
+        println!("dev_1024_macros_on_ns_per_key={ns_1024_on:.2}");
+        println!("dev_2048_macros_on_ns_per_key={ns_2048_on:.2}");
+        assert!(ns_0 > 0.0 && ns_2048_on > 0.0);
+    }
 }

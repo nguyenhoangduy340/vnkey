@@ -67,10 +67,10 @@ See [tasks/todo.md](todo.md) for detailed acceptance criteria, verification comm
 - [x] `cargo test` passes for `vnkey-engine` and `vnkey-windows`, `cargo clippy` produces zero new warnings (pre-existing untouched), both default and `--features debug_hook` release builds succeed
 
 ### Phase 4: Side-by-Side Regression & ≤10% Performance Verification
-- [ ] Task 9: Run side-by-side performance benchmarks, binary checks, and regression verification against `snapshot-28-11-16-46`
+- [x] Task 9: Run side-by-side performance benchmarks, binary checks, and regression verification against `snapshot-28-11-16-46` *(automated benchmarks/size/idle RAM/CPU complete; interactive desktop typing deferred to manual check)*
 
 ### Checkpoint 4: Final Sign-Off
-- [ ] All `SPEC.md` Success Criteria met within ≤10% performance budget
+- [ ] All `SPEC.md` Success Criteria met within ≤10% performance budget *(automated budget confirmed; interactive desktop smoke tests pending)*
 
 ## Risks and Mitigations
 | Risk | Impact | Mitigation |
