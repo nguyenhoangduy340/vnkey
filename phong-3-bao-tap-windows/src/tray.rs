@@ -50,7 +50,7 @@ const IDM_EXIT: u16 = 900;
 pub fn create_tray_icon(hwnd: HWND, viet_mode: bool) {
     let icon_id = if viet_mode { IDI_ICON_V } else { IDI_ICON_E };
     let mut tip = [0u16; 128];
-    let tip_str: Vec<u16> = "VnKey - Bộ gõ tiếng Việt"
+    let tip_str: Vec<u16> = "Phong 3 Bão Táp - Bộ gõ tiếng Việt"
         .encode_utf16()
         .chain(std::iter::once(0))
         .collect();

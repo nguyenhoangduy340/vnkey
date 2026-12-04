@@ -39,12 +39,12 @@ Deferred V3 spec: [tasks/v3/SPEC.md](../v3/SPEC.md)
 ### Task 3: Rebrand Tray, Info & Main Config/Macro UI (`tray.rs`, `info.rs`, `gui.rs`)
 **Description:** Replace all `"VnKey"` titles, tray tooltip (`"Phong 3 Bão Táp - Bộ gõ tiếng Việt"`), logo badge (`"V"` → `"P3"`), JS hook (`window.__vnkey_apply` → `window.__p3bt_apply`), registry auto-start key (`HKCU\...\Run\Phong3BaoTap`), hidden-window lookup (`Phong3BaoTapHiddenWindow`, `Phong 3 Bão Táp`), and macro editor strings in `tray.rs`, `info.rs`, and `gui.rs`. In `info.rs`, update `Tác giả` to `"Phong 3 Bão Táp (fork mã nguồn mở GPL-3.0)"` and remove `vnkey.app` / `marixdev/vnkey` URL buttons and the `"url"` `ShellExecuteW` IPC handler while retaining the standard-user UIPI notice.
 **Acceptance criteria:**
-- [ ] `tray.rs`, `info.rs`, and `gui.rs` show `"Phong 3 Bão Táp"` across window titles, tray tooltip, and labels, and use `window.__p3bt_apply`.
-- [ ] Auto-start registry entry uses value name `"Phong3BaoTap"` and `gui.rs` exit targets `Phong3BaoTapHiddenWindow`.
-- [ ] `info.rs` contains no `vnkey.app`, `marixdev/vnkey`, or `"url"` IPC handler and still passes `test_info_contains_uipi_notice`.
+- [x] `tray.rs`, `info.rs`, and `gui.rs` show `"Phong 3 Bão Táp"` across window titles, tray tooltip, and labels, and use `window.__p3bt_apply`.
+- [x] Auto-start registry entry uses value name `"Phong3BaoTap"` and `gui.rs` exit targets `Phong3BaoTapHiddenWindow`.
+- [x] `info.rs` contains no `vnkey.app`, `marixdev/vnkey`, or `"url"` IPC handler and still passes `test_info_contains_uipi_notice`.
 **Verification:**
-- [ ] Tests pass: `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml`
-- [ ] Build succeeds: `cargo check --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets`
+- [x] Tests pass: `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml`
+- [x] Build succeeds: `cargo check --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets`
 **Dependencies:** Task 2
 **Files likely touched:**
 - `phong-3-bao-tap-windows/src/tray.rs`

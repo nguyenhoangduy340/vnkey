@@ -28,7 +28,7 @@ fn cs_value(idx: usize) -> i32 { CS_IDS.get(idx).copied().unwrap_or(0) }
 fn is_auto_start_enabled() -> bool {
     use std::os::windows::process::CommandExt;
     std::process::Command::new("reg")
-        .args(["query", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", "VnKey"])
+        .args(["query", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", "Phong3BaoTap"])
         .creation_flags(0x08000000).output()
         .map(|o| o.status.success()).unwrap_or(false)
 }
@@ -39,12 +39,12 @@ fn set_auto_start(enable: bool) {
         let exe = std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
         let _ = std::process::Command::new("reg")
             .args(["add", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
-                   "/v", "VnKey", "/t", "REG_SZ", "/d", &format!("\"{exe}\""), "/f"])
+                   "/v", "Phong3BaoTap", "/t", "REG_SZ", "/d", &format!("\"{exe}\""), "/f"])
             .creation_flags(0x08000000).output();
     } else {
         let _ = std::process::Command::new("reg")
             .args(["delete", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
-                   "/v", "VnKey", "/f"])
+                   "/v", "Phong3BaoTap", "/f"])
             .creation_flags(0x08000000).output();
     }
 }
@@ -72,9 +72,9 @@ fn build_html(im: i32, cs: i32, spell: bool, free: bool, modern: bool,
     let body = format!(r##"
 <div class="container">
   <div style="display:flex;align-items:center;gap:10px">
-    <div style="width:36px;height:36px;background:var(--accent);border-radius:8px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:18px;font-weight:700">V</div>
+    <div style="width:36px;height:36px;background:var(--accent);border-radius:8px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:15px;font-weight:700">P3</div>
     <div>
-      <div style="font-weight:600;font-size:14px">VnKey</div>
+      <div style="font-weight:600;font-size:14px">Phong 3 Bão Táp</div>
       <div style="font-size:11px;color:var(--text-dim)">Phiên bản {ver}</div>
     </div>
     <span style="flex:1"></span>
@@ -197,7 +197,7 @@ fn handle_ipc(body: &str, proxy: tao::event_loop::EventLoopProxy<UiEvent>) {
             use windows::Win32::UI::WindowsAndMessaging::*;
             use windows::core::w;
             unsafe {
-                if let Ok(mw) = FindWindowW(w!("VnKeyHiddenWindow"), w!("VnKey")) {
+                if let Ok(mw) = FindWindowW(w!("Phong3BaoTapHiddenWindow"), w!("Phong 3 Bão Táp")) {
                     let _ = PostMessageW(mw, WM_CLOSE, WPARAM(0), LPARAM(0));
                 }
             }
@@ -216,7 +216,7 @@ fn run_config() {
     };
     let auto_start = is_auto_start_enabled();
     let html = build_html(im, cs, spell, free, modern, ede, macro_en, auto_start);
-    webview::run_webview(&format!("VnKey {VERSION}"), 560.0, 380.0, &html, handle_ipc);
+    webview::run_webview(&format!("Phong 3 Bão Táp {VERSION}"), 560.0, 380.0, &html, handle_ipc);
 }
 
 // ── Macro management window ──────────────────────────────────────────────────
@@ -422,7 +422,7 @@ window.__macro_replaced = function(list, msg){{
 window.__macro_status = setMacroStatus;
 render();
 // Vietnamese input via IPC (SendInput không hoạt động trong WebView2)
-window.__vnkey_apply = function(b, t){{
+window.__p3bt_apply = function(b, t){{
   var el = document.activeElement;
   if (!el || el.selectionStart === undefined) return;
   var p = el.selectionStart, v = el.value;
@@ -464,7 +464,7 @@ fn run_macro_window() {
         }
     };
     let html = build_macro_html(&macros_json);
-    webview::run_webview_with_hwnd("Gõ tắt — VnKey", 540.0, 480.0, &html, handle_macro_ipc);
+    webview::run_webview_with_hwnd("Gõ tắt — Phong 3 Bão Táp", 540.0, 480.0, &html, handle_macro_ipc);
 }
 
 fn eval_status(proxy: &tao::event_loop::EventLoopProxy<UiEvent>, msg: &str, is_err: bool) {
@@ -608,7 +608,7 @@ fn confirm_replace_macros(owner_hwnd: isize, existing_count: usize, incoming_cou
         "Thay thế toàn bộ {existing_count} mục gõ tắt hiện có bằng {incoming_count} mục từ tệp đã chọn?\n\n(Nếu tồn tại, macros.txt hiện tại sẽ được sao lưu thành macros.txt.bak.)"
     );
     let msg_w = to_wide_null(&msg);
-    let cap_w = to_wide_null("Xác nhận nhập EVKey — VnKey");
+    let cap_w = to_wide_null("Xác nhận nhập EVKey — Phong 3 Bão Táp");
     let res = unsafe {
         MessageBoxW(
             HWND(owner_hwnd as *mut std::ffi::c_void),
@@ -857,7 +857,7 @@ fn handle_macro_ipc(
                 text
             };
             let js = format!(
-                "window.__vnkey_apply({},{})",
+                "window.__p3bt_apply({},{})",
                 backs,
                 serde_json::to_string(&out).unwrap_or_default()
             );
@@ -870,7 +870,7 @@ fn handle_macro_ipc(
                     if r.processed && r.backspaces > 1 {
                         let t = String::from_utf8_lossy(&r.output).to_string();
                         let js = format!(
-                            "window.__vnkey_apply({},{})",
+                            "window.__p3bt_apply({},{})",
                             r.backspaces,
                             serde_json::to_string(&t).unwrap_or_default()
                         );
