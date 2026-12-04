@@ -12,7 +12,7 @@ static GUI_OPEN: AtomicBool = AtomicBool::new(false);
 pub fn open_config_window() {
     if GUI_OPEN.swap(true, Ordering::SeqCst) { return; }
     std::thread::spawn(|| {
-        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_config()));
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run_config));
         if let Err(e) = r { eprintln!("[gui] panic: {e:?}"); }
         GUI_OPEN.store(false, Ordering::Relaxed);
     });
@@ -46,16 +46,26 @@ fn set_auto_start(enable: bool) {
 
 // ── HTML ─────────────────────────────────────────────────────────────────────
 
-fn build_html(im: i32, cs: i32, spell: bool, free: bool, modern: bool,
-              ede: bool, macro_en: bool, auto_start: bool) -> String {
-    let cs_idx = cs_index(cs);
+struct ConfigViewState {
+    im: i32,
+    cs: i32,
+    spell: bool,
+    free: bool,
+    modern: bool,
+    ede: bool,
+    macro_en: bool,
+    auto_start: bool,
+}
+
+fn build_html(cfg: &ConfigViewState) -> String {
+    let cs_idx = cs_index(cfg.cs);
     let cs_opts: String = CS_NAMES.iter().enumerate().map(|(i, n)|
         if i == cs_idx { format!(r#"<option value="{i}" selected>{n}</option>"#) }
         else { format!(r#"<option value="{i}">{n}</option>"#) }
     ).collect();
 
     let im_opts: String = IM_NAMES.iter().enumerate().map(|(i, n)|
-        if i == im as usize { format!(r#"<option value="{i}" selected>{n}</option>"#) }
+        if i == cfg.im as usize { format!(r#"<option value="{i}" selected>{n}</option>"#) }
         else { format!(r#"<option value="{i}">{n}</option>"#) }
     ).collect();
 
@@ -111,9 +121,9 @@ fn build_html(im: i32, cs: i32, spell: bool, free: bool, modern: bool,
 </div>
 "##,
         ver = VERSION,
-        spell = ck(spell), free = ck(free), modern = ck(modern),
-        ede = ck(ede), macro_en = ck(macro_en),
-        autostart = ck(auto_start),
+        spell = ck(cfg.spell), free = ck(cfg.free), modern = ck(cfg.modern),
+        ede = ck(cfg.ede), macro_en = ck(cfg.macro_en),
+        autostart = ck(cfg.auto_start),
     );
 
     webview::html(&body, "")
@@ -207,7 +217,16 @@ fn run_config() {
         }
     };
     let auto_start = is_auto_start_enabled();
-    let html = build_html(im, cs, spell, free, modern, ede, macro_en, auto_start);
+    let html = build_html(&ConfigViewState {
+        im,
+        cs,
+        spell,
+        free,
+        modern,
+        ede,
+        macro_en,
+        auto_start,
+    });
     webview::run_webview(&format!("Phong 3 Bão Táp {VERSION}"), 560.0, 380.0, &html, handle_ipc);
 }
 
@@ -527,34 +546,6 @@ impl Drop for BusyGuard {
     }
 }
 
-struct ComAptGuard;
-impl Drop for ComAptGuard {
-    fn drop(&mut self) {
-        unsafe {
-            #[link(name = "ole32")]
-            extern "system" {
-                fn CoUninitialize();
-            }
-            CoUninitialize();
-        }
-    }
-}
-
-fn init_com_apartment() -> Option<ComAptGuard> {
-    unsafe {
-        #[link(name = "ole32")]
-        extern "system" {
-            fn CoInitializeEx(pvreserved: *const std::ffi::c_void, dwcoinit: u32) -> i32;
-        }
-        let hr = CoInitializeEx(std::ptr::null(), 0x2); // COINIT_APARTMENTTHREADED
-        if hr >= 0 {
-            Some(ComAptGuard)
-        } else {
-            None
-        }
-    }
-}
-
 fn pick_evkey_open_file(owner_hwnd: isize) -> Option<std::path::PathBuf> {
     use std::ffi::OsString;
     use std::os::windows::ffi::OsStringExt;
@@ -656,7 +647,7 @@ fn handle_macro_import(proxy: tao::event_loop::EventLoopProxy<UiEvent>, owner_hw
     }
     std::thread::spawn(move || {
         let _busy = BusyGuard;
-        let _com = init_com_apartment();
+        let _com = webview::init_com_apartment();
 
         let Some(path) = pick_evkey_open_file(owner_hwnd) else {
             return;
@@ -745,7 +736,7 @@ fn handle_macro_export(proxy: tao::event_loop::EventLoopProxy<UiEvent>, owner_hw
     }
     std::thread::spawn(move || {
         let _busy = BusyGuard;
-        let _com = init_com_apartment();
+        let _com = webview::init_com_apartment();
 
         let Some(path) = pick_evkey_save_file(owner_hwnd) else {
             return;
@@ -1041,7 +1032,16 @@ mod tests {
         for (idx, (&id, &name)) in CS_IDS.iter().zip(CS_NAMES.iter()).enumerate() {
             assert_eq!(cs_value(idx), id, "index {idx} ({name}) mapped to wrong charset id");
             assert_eq!(cs_index(id), idx, "charset id {id} ({name}) mapped to wrong dropdown index");
-            let html = build_html(0, id, true, true, true, false, false, false);
+            let html = build_html(&ConfigViewState {
+                im: 0,
+                cs: id,
+                spell: true,
+                free: true,
+                modern: true,
+                ede: false,
+                macro_en: false,
+                auto_start: false,
+            });
             let expected_opt = format!(r#"<option value="{idx}" selected>{name}</option>"#);
             assert!(html.contains(&expected_opt), "missing selected option {expected_opt}");
         }

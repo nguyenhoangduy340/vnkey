@@ -205,13 +205,13 @@ Deferred V3 spec: [tasks/v3/SPEC.md](../v3/SPEC.md)
 ### Task 13: WebView2/Win32 Hygiene & Zero-Warning Clippy (`phong-3-bao-tap-windows`)
 **Description:** Add RAII `ComAptGuard` (`CoInitializeEx`/`CoUninitialize`) in `webview.rs` and reuse it in `gui.rs`; fix `webview.rs:71` with `std::ptr::without_provenance::<u16>(1)` (preserving icon ID `1`); replace raw JSON/HTML/JS interpolation in `app_charset.rs`, `blacklist.rs`, `converter.rs`, and `hotkey.rs` with `serde_json::to_string` + HTML escaping; fix `osd.rs:59` extra `.to_vec()` and `converter.rs` `GlobalFree` on `GlobalLock` null; clear all remaining Clippy warnings across `phong-3-bao-tap-windows` (`hook.rs` `[const { AtomicBool::new(false) }; 256]`, `tray.rs` needless `return`s, `redundant_closure`, `too_many_arguments`, `derivable_impls`, etc.); and enable the strict `cargo clippy -- -D warnings` step in `.github/workflows/build.yml`.
 **Acceptance criteria:**
-- [ ] `webview.rs` cleanly uninitializes COM on exit via `ComAptGuard` and loads icon ID `1` via `without_provenance::<u16>(1)`.
-- [ ] Older WebView2 dialogs escape HTML/JSON/JS payloads safely via `serde_json::to_string` + HTML escaping.
-- [ ] `cargo clippy --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets -- -D warnings` passes with **0 warnings** under both default features and `--features debug_hook`.
+- [x] `webview.rs` cleanly uninitializes COM on exit via `ComAptGuard` and loads icon ID `1` via `without_provenance::<u16>(1)`.
+- [x] Older WebView2 dialogs escape HTML/JSON/JS payloads safely via `serde_json::to_string` + HTML escaping.
+- [x] `cargo clippy --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets -- -D warnings` passes with **0 warnings** under both default features and `--features debug_hook`.
 **Verification:**
-- [ ] Tests pass: `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml` and `--features debug_hook`
-- [ ] Strict Clippy passes: `cargo clippy --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets -- -D warnings` (default and `--features debug_hook`)
-- [ ] Release build & benchmark: `cargo build --release --manifest-path phong-3-bao-tap-windows\Cargo.toml` and `cargo test --release --manifest-path phong-3-bao-tap-engine\Cargo.toml -- --nocapture bench_`
+- [x] Tests pass: `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml` and `--features debug_hook`
+- [x] Strict Clippy passes: `cargo clippy --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets -- -D warnings` (default and `--features debug_hook`)
+- [x] Release build & benchmark: `cargo build --release --manifest-path phong-3-bao-tap-windows\Cargo.toml` and `cargo test --release --manifest-path phong-3-bao-tap-engine\Cargo.toml -- --nocapture bench_`
 **Dependencies:** Tasks 9, 12
 **Files likely touched:**
 - `phong-3-bao-tap-windows/src/webview.rs`, `src/gui.rs`, `src/osd.rs`, `src/tray.rs`
@@ -220,7 +220,7 @@ Deferred V3 spec: [tasks/v3/SPEC.md](../v3/SPEC.md)
 **Estimated scope:** M (Clippy + escaping pass across UI files)
 
 ### Checkpoint 3: Complete (After Batch 3)
-- [ ] `cargo test` passes for both `phong-3-bao-tap-engine` and `phong-3-bao-tap-windows` (default & `--features debug_hook`)
-- [ ] `cargo clippy --all-targets -- -D warnings` passes with **0 warnings** on both crates (default & `--features debug_hook`)
-- [ ] Release `phong-3-bao-tap.exe` builds cleanly and `Engine::process()` benchmark stays within `≤10%` of [tasks/v1/baseline-metrics.md](../v1/baseline-metrics.md)
+- [x] `cargo test` passes for both `phong-3-bao-tap-engine` and `phong-3-bao-tap-windows` (default & `--features debug_hook`)
+- [x] `cargo clippy --all-targets -- -D warnings` passes with **0 warnings** on both crates (default & `--features debug_hook`)
+- [x] Release `phong-3-bao-tap.exe` builds cleanly and `Engine::process()` benchmark stays within `≤10%` of [tasks/v1/baseline-metrics.md](../v1/baseline-metrics.md)
 - [ ] Manual Windows desktop smoke check: verify `Phong 3 Bão Táp` branding, `VNU`/`VNI Windows`/`VNI Mac` selection, double-byte charset typing, Enter/Tab/`Shift+Enter`, `Gõ tắt` EVKey import/export + typing, and tray/hotkeys

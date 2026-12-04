@@ -9,6 +9,62 @@ use tao::platform::windows::EventLoopBuilderExtWindows;
 use tao::window::WindowBuilder;
 use wry::WebViewBuilder;
 
+/// RAII guard giải phóng COM apartment khi thread kết thúc.
+pub struct ComAptGuard;
+
+impl Drop for ComAptGuard {
+    fn drop(&mut self) {
+        unsafe {
+            #[link(name = "ole32")]
+            extern "system" {
+                fn CoUninitialize();
+            }
+            CoUninitialize();
+        }
+    }
+}
+
+/// Khởi tạo COM STA trên thread hiện tại và trả về RAII guard để dọn dẹp khi thoát.
+pub fn init_com_apartment() -> Option<ComAptGuard> {
+    unsafe {
+        #[link(name = "ole32")]
+        extern "system" {
+            fn CoInitializeEx(pvreserved: *const std::ffi::c_void, dwcoinit: u32) -> i32;
+        }
+        let hr = CoInitializeEx(std::ptr::null(), 0x2); // COINIT_APARTMENTTHREADED
+        if hr >= 0 {
+            Some(ComAptGuard)
+        } else {
+            None
+        }
+    }
+}
+
+/// Escape các ký tự HTML đặc biệt (`&`, `<`, `>`, `"`, `'`).
+pub fn escape_html(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+/// Tuần tự hóa giá trị thành JSON an toàn để nhúng trực tiếp vào `<script>` hoặc `Eval`.
+pub fn json_for_script<T: serde::Serialize + ?Sized>(val: &T) -> String {
+    serde_json::to_string(val)
+        .unwrap_or_else(|_| "null".to_string())
+        .replace("</", "<\\/")
+        .replace('\u{2028}', "\\u2028")
+        .replace('\u{2029}', "\\u2029")
+}
+
 /// Sự kiện tùy chỉnh gửi từ IPC handler → event loop
 #[derive(Debug)]
 pub enum UiEvent {
@@ -30,14 +86,7 @@ pub fn run_webview_with_hwnd<F>(title: &str, w: f64, h: f64, html: &str, ipc: F)
 where
     F: Fn(&str, EventLoopProxy<UiEvent>, isize) + 'static,
 {
-    // WebView2 cần COM trên thread hiện tại
-    unsafe {
-        #[link(name = "ole32")]
-        extern "system" {
-            fn CoInitializeEx(pvreserved: *const std::ffi::c_void, dwcoinit: u32) -> i32;
-        }
-        let _ = CoInitializeEx(std::ptr::null(), 0x2); // COINIT_APARTMENTTHREADED
-    }
+    let _com = init_com_apartment();
 
     let mut event_loop = EventLoopBuilder::<UiEvent>::with_user_event()
         .with_any_thread(true)
@@ -68,7 +117,10 @@ where
         unsafe {
             let hinstance = windows::Win32::System::LibraryLoader::GetModuleHandleW(None)
                 .unwrap_or_default();
-            if let Ok(icon) = LoadIconW(hinstance, windows::core::PCWSTR(1 as *const u16)) {
+            if let Ok(icon) = LoadIconW(
+                hinstance,
+                windows::core::PCWSTR(std::ptr::without_provenance::<u16>(1)),
+            ) {
                 SendMessageW(hwnd, WM_SETICON, WPARAM(0), LPARAM(icon.0 as isize));
                 SendMessageW(hwnd, WM_SETICON, WPARAM(1), LPARAM(icon.0 as isize));
             }
@@ -327,4 +379,27 @@ pub fn html(body: &str, script: &str) -> String {
 <script>{script}</script>
 </body></html>"#
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_escape_html_and_json_for_script() {
+        assert_eq!(
+            escape_html("<img src=x onerror=\"alert('1&2')\">"),
+            "&lt;img src=x onerror=&quot;alert(&#39;1&amp;2&#39;)&quot;&gt;"
+        );
+        let malicious = "</script><script>'\"\\\n\u{2028}\u{2029}";
+        let js = json_for_script(malicious);
+        assert!(!js.contains("</script>"));
+        assert!(js.contains("<\\/script>"));
+        assert!(!js.contains('\u{2028}'));
+        assert!(!js.contains('\u{2029}'));
+        assert_eq!(
+            serde_json::from_str::<String>(&js.replace("<\\/", "</")).unwrap(),
+            malicious
+        );
+    }
 }

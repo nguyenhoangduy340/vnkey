@@ -52,11 +52,12 @@ fn run_osd(text: &str) {
         let font = create_osd_font();
         let old = SelectObject(hdc, font);
 
-        let wide: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
+        let mut wide: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
+        let text_len = wide.len() - 1;
         let mut rc = RECT::default();
         DrawTextW(
             hdc,
-            &mut wide[..wide.len() - 1].to_vec(),
+            &mut wide[..text_len],
             &mut rc,
             DT_CALCRECT | DT_SINGLELINE,
         );

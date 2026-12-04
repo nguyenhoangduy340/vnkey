@@ -31,8 +31,11 @@ jobs:
             phong-3-bao-tap-windows/target
           key: windows-cargo-${{ hashFiles('**/Cargo.lock') }}
 
-      - name: Run tests
+      - name: Run Clippy and tests
         run: |
+          cargo clippy --manifest-path phong-3-bao-tap-engine/Cargo.toml --all-targets -- -D warnings
+          cargo clippy --manifest-path phong-3-bao-tap-windows/Cargo.toml --all-targets -- -D warnings
+          cargo clippy --manifest-path phong-3-bao-tap-windows/Cargo.toml --all-targets --features debug_hook -- -D warnings
           cargo test --manifest-path phong-3-bao-tap-engine/Cargo.toml
           cargo test --manifest-path phong-3-bao-tap-windows/Cargo.toml
 

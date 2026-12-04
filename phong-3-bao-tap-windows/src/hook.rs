@@ -31,10 +31,7 @@ static EPOCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
 /// Khi hook chặn keydown (return LRESULT(1)) và inject qua SendInput,
 /// keyup gốc vẫn đến hook. Nếu để keyup qua (call_next), VMware nhận
 /// keyup mồ côi (không có keydown gốc) → hỏng trạng thái bàn phím ảo.
-static BLOCKED_KEYS: [AtomicBool; 256] = {
-    const FALSE: AtomicBool = AtomicBool::new(false);
-    [FALSE; 256]
-};
+static BLOCKED_KEYS: [AtomicBool; 256] = [const { AtomicBool::new(false) }; 256];
 
 fn get_hook() -> HHOOK {
     HHOOK(HOOK_RAW.load(Ordering::Relaxed) as *mut _)
@@ -87,7 +84,7 @@ pub fn uninstall_hook() {
 /// KHÔNG reinstall khi đang gõ bình thường vì:
 /// - Tạo khoảng trống (unhook→rehook) gây mất phím
 /// - Trong VMware/RDP, SetWindowsHookEx chậm → khoảng trống dài hơn
-/// Chỉ reinstall keyboard hook — mouse hook không bị ảnh hưởng.
+///   Chỉ reinstall keyboard hook — mouse hook không bị ảnh hưởng.
 pub fn reinstall_hook() {
     // Kiểm tra heartbeat: nếu hook còn nhận event gần đây, bỏ qua
     let last_seen = HOOK_LAST_SEEN.load(Ordering::Relaxed);
@@ -601,7 +598,7 @@ fn effective_backspaces(
     charset_id: i32,
     has_raw: bool,
 ) -> usize {
-    if has_raw && matches!(charset_id, 40 | 41 | 42 | 43) {
+    if has_raw && matches!(charset_id, 40..=43) {
         backspaces_bytes
     } else {
         backspaces

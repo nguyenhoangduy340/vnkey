@@ -225,7 +225,7 @@ fn remove_from_blacklist(idx: usize) {
 pub fn open_blacklist_window() {
     if BL_OPEN.swap(true, Ordering::SeqCst) { return; }
     std::thread::spawn(|| {
-        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_blacklist()));
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run_blacklist));
         if let Err(e) = r { eprintln!("[blacklist] panic: {e:?}"); }
         BL_OPEN.store(false, Ordering::Relaxed);
     });
@@ -233,7 +233,7 @@ pub fn open_blacklist_window() {
 
 fn list_json() -> String {
     let list = BLACKLIST.lock().unwrap_or_else(|e| e.into_inner());
-    serde_json::to_string(&*list).unwrap_or_else(|_| "[]".into())
+    webview::json_for_script(&*list)
 }
 
 fn build_html() -> String {
@@ -271,11 +271,12 @@ fn build_html() -> String {
 
     let script = format!(r#"
 var selected = -1;
+function esc(s) {{ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }}
 function renderList(items) {{
     var box = document.getElementById('listbox');
     if (!items.length) {{ box.innerHTML = '<div class="empty">Chưa có ứng dụng nào</div>'; return; }}
     box.innerHTML = items.map(function(name, i) {{
-        return '<div class="item'+(i===selected?' selected':'')+'" onclick="selectItem('+i+')">'+name+'</div>';
+        return '<div class="item'+(i===selected?' selected':'')+'" onclick="selectItem('+i+')">'+esc(name)+'</div>';
     }}).join('');
 }}
 function selectItem(i) {{ selected = (selected === i ? -1 : i); renderList(currentList); }}
@@ -329,8 +330,9 @@ fn handle_ipc(body: &str, proxy: tao::event_loop::EventLoopProxy<UiEvent>) {
                         let lower = name.to_lowercase();
                         add_to_blacklist(&lower);
                         crate::config::save();
+                        let status_json = webview::json_for_script(&format!("Đã thêm: {lower}"));
                         let _ = proxy2.send_event(UiEvent::Eval(format!(
-                            "updateList({});setStatus('Đã thêm: {}')", list_json(), lower)));
+                            "updateList({});setStatus({status_json})", list_json())));
                     }
                     None => {
                         let _ = proxy2.send_event(UiEvent::Eval(

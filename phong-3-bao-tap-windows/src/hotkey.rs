@@ -24,19 +24,13 @@ pub struct CustomHotkey {
     pub mods: u32,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct HotkeySettings {
     pub toggle_vk: u32,
     pub toggle_mods: u32,
     pub conv_vk: u32,
     pub conv_mods: u32,
     pub custom: Vec<CustomHotkey>,
-}
-
-impl Default for HotkeySettings {
-    fn default() -> Self {
-        Self { toggle_vk: 0, toggle_mods: 0, conv_vk: 0, conv_mods: 0, custom: Vec::new() }
-    }
 }
 
 pub static HOTKEY_SETTINGS: LazyLock<Mutex<HotkeySettings>> =
@@ -180,16 +174,31 @@ fn custom_label(ch: &CustomHotkey) -> String {
     }
 }
 
+#[derive(serde::Serialize)]
+struct HotkeyRow {
+    idx: usize,
+    kind: &'static str,
+    id: i32,
+    label: String,
+    keys: String,
+}
+
 /// JSON cho danh sách custom hotkey hiện tại
 fn custom_list_json() -> String {
     let hk = HOTKEY_SETTINGS.lock().unwrap_or_else(|e| e.into_inner());
-    let items: Vec<String> = hk.custom.iter().enumerate().map(|(i, ch)| {
-        let kind = match ch.kind { HkKind::Cs => "cs", HkKind::Im => "im" };
-        let label = custom_label(ch);
-        let keys = hotkey_display_text(ch.vk, ch.mods);
-        format!(r#"{{"idx":{i},"kind":"{kind}","id":{},"label":"{}","keys":"{}"}}"#, ch.id, label, keys)
-    }).collect();
-    format!("[{}]", items.join(","))
+    let rows: Vec<HotkeyRow> = hk
+        .custom
+        .iter()
+        .enumerate()
+        .map(|(i, ch)| HotkeyRow {
+            idx: i,
+            kind: match ch.kind { HkKind::Cs => "cs", HkKind::Im => "im" },
+            id: ch.id,
+            label: custom_label(ch),
+            keys: hotkey_display_text(ch.vk, ch.mods),
+        })
+        .collect();
+    webview::json_for_script(&rows)
 }
 
 // ── Cửa sổ WebView ──────────────────────────────────────────────────────
@@ -199,7 +208,7 @@ static HK_OPEN: AtomicBool = AtomicBool::new(false);
 pub fn open_hotkey_window() {
     if HK_OPEN.swap(true, Ordering::SeqCst) { return; }
     std::thread::spawn(|| {
-        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_hotkey()));
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run_hotkey));
         if let Err(e) = r { eprintln!("[hotkey] panic: {e:?}"); }
         HK_OPEN.store(false, Ordering::Relaxed);
     });
@@ -266,20 +275,21 @@ fn build_html() -> String {
     <button onclick="cmd({{cmd:'close'}})">Đóng</button>
   </div>
 </div>
-"##, tog = tog_label, conv = conv_label, add_opts = add_opts);
+"##, tog = webview::escape_html(&tog_label), conv = webview::escape_html(&conv_label), add_opts = add_opts);
 
     let script = format!(r#"
 var capturing = null;
 var capIdx = -1;
 var items = {init};
+function esc(s) {{ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }}
 
 function renderList() {{
     var el = document.getElementById('custom-list');
     if (!items.length) {{ el.innerHTML = '<div class="empty">Chưa có phím tắt nào. Chọn bảng mã hoặc kiểu gõ rồi nhấn Thêm.</div>'; return; }}
     el.innerHTML = items.map(function(it, i) {{
         return '<div class="hk-row">'
-          + '<span class="hk-label">' + it.label + '</span>'
-          + '<div class="hotkey-box" id="cust-' + i + '">' + it.keys + '</div>'
+          + '<span class="hk-label">' + esc(it.label) + '</span>'
+          + '<div class="hotkey-box" id="cust-' + i + '">' + esc(it.keys) + '</div>'
           + '<button onclick="startCapture(\'custom\',' + i + ')">Gán</button>'
           + '<button class="danger" style="padding:3px 8px" onclick="removeCustom(' + i + ')">✕</button>'
           + '</div>';
@@ -404,13 +414,14 @@ fn handle_ipc(body: &str, proxy: tao::event_loop::EventLoopProxy<UiEvent>) {
             if shift { mods |= 4; }
             let display = hotkey_display_text(vk, mods);
 
+            let display_json = webview::json_for_script(&display);
             match target {
                 "toggle" => {
                     if let Ok(mut hk) = HOTKEY_SETTINGS.lock() {
                         hk.toggle_vk = vk; hk.toggle_mods = mods;
                     }
                     let _ = proxy.send_event(UiEvent::Eval(format!(
-                        "setBox('tog-box','{}');endCapture()", display)));
+                        "setBox('tog-box',{display_json});endCapture()")));
                 }
                 "convert" => {
                     if let Ok(mut hk) = HOTKEY_SETTINGS.lock() {
@@ -420,7 +431,7 @@ fn handle_ipc(body: &str, proxy: tao::event_loop::EventLoopProxy<UiEvent>) {
                         cs.hotkey_vk = vk; cs.hotkey_modifiers = mods;
                     }
                     let _ = proxy.send_event(UiEvent::Eval(format!(
-                        "setBox('conv-box','{}');endCapture()", display)));
+                        "setBox('conv-box',{display_json});endCapture()")));
                 }
                 "custom" => {
                     if idx >= 0 {

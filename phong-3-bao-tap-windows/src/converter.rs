@@ -117,7 +117,11 @@ fn set_clipboard_text(text: &str) {
             if !ptr.is_null() {
                 std::ptr::copy_nonoverlapping(wide.as_ptr(), ptr, wide.len());
                 let _ = GlobalUnlock(hmem);
-                let _ = SetClipboardData(CF_UNICODETEXT, HANDLE(hmem.0 as _));
+                if SetClipboardData(CF_UNICODETEXT, HANDLE(hmem.0 as _)).is_err() {
+                    let _ = GlobalFree(hmem);
+                }
+            } else {
+                let _ = GlobalFree(hmem);
             }
         }
         let _ = CloseClipboard();
@@ -129,7 +133,7 @@ fn set_clipboard_text(text: &str) {
 pub fn open_converter_window() {
     if CONV_OPEN.swap(true, Ordering::SeqCst) { return; }
     std::thread::spawn(|| {
-        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_converter()));
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run_converter));
         if let Err(e) = r { eprintln!("[converter] panic: {e:?}"); }
         CONV_OPEN.store(false, Ordering::Relaxed);
     });
@@ -244,11 +248,12 @@ fn handle_ipc(body: &str, proxy: tao::event_loop::EventLoopProxy<UiEvent>) {
             }
             match do_convert(text, conv_charset_from_idx(from_idx), conv_charset_from_idx(to_idx)) {
                 Some(result) => {
-                    let escaped = result.replace('\\', "\\\\").replace('\'', "\\'").replace('\n', "\\n").replace('\r', "");
+                    let result_json = webview::json_for_script(&result);
                     let from_n = CS_NAMES.get(from_idx).unwrap_or(&"?");
                     let to_n = CS_NAMES.get(to_idx).unwrap_or(&"?");
+                    let status_json = webview::json_for_script(&format!("✔ Đã chuyển {from_n} → {to_n}"));
                     let _ = proxy.send_event(UiEvent::Eval(format!(
-                        "setText('{}');setStatus('✔ Đã chuyển {} → {}',true)", escaped, from_n, to_n)));
+                        "setText({result_json});setStatus({status_json},true)")));
                 }
                 None => {
                     let _ = proxy.send_event(UiEvent::Eval("setStatus('✘ Lỗi chuyển mã',false)".into()));
@@ -273,8 +278,9 @@ fn handle_ipc(body: &str, proxy: tao::event_loop::EventLoopProxy<UiEvent>) {
                             set_clipboard_text(&result);
                             let f = CS_NAMES.get(from_idx).unwrap_or(&"?");
                             let t = CS_NAMES.get(to_idx).unwrap_or(&"?");
+                            let status_json = webview::json_for_script(&format!("✔ Clipboard: {f} → {t}"));
                             let _ = proxy.send_event(UiEvent::Eval(format!(
-                                "setStatus('✔ Clipboard: {} → {}',true)", f, t)));
+                                "setStatus({status_json},true)")));
                         }
                         None => { let _ = proxy.send_event(UiEvent::Eval("setStatus('✘ Lỗi chuyển mã clipboard',false)".into())); }
                     }

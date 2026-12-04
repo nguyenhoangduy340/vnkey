@@ -145,9 +145,9 @@ impl Drop for OwnedHandle {
 
 ## Success Criteria
 
-- [ ] **Batch 1 (Execute First):** Directories, Cargo packages/libs/bin (`phong-3-bao-tap.exe`), FFI (`p3bt_*`), manifest, tray, UI, mutex, registry `Run`, `%APPDATA%\phong-3-bao-tap`, debug log, CI, templates, and docs fully rebranded to `phong-3-bao-tap` / `Phong 3 Bão Táp`; all tests pass.
-- [ ] **Batch 2:** `VNU` (`25`), `VNI Windows` (`40`), and `VNI Mac` (`43`) map correctly; `blacklist.rs` uses RAII `OwnedHandle` + cached foreground `HWND` (0 `OpenProcess` calls per steady-state keystroke); double-byte charsets pass `backspaces_bytes`; `Gõ tắt` dialog lifetime & `vi_bs` fixed; `ffi.rs` functions marked `unsafe extern "C"`.
-- [ ] **Batch 3:** Dead `PENDING_OUTPUT`/`WM_P3BT_OUTPUT` and unused `Cargo.toml` features removed; helpers deduplicated; WebView2 escaping + `ComAptGuard` fixed; `cargo clippy --all-targets -- -D warnings` passes with **0 warnings** on both crates (default + `--features debug_hook`).
+- [x] **Batch 1 (Execute First):** Directories, Cargo packages/libs/bin (`phong-3-bao-tap.exe`), FFI (`p3bt_*`), manifest, tray, UI, mutex, registry `Run`, `%APPDATA%\phong-3-bao-tap`, debug log, CI, templates, and docs fully rebranded to `phong-3-bao-tap` / `Phong 3 Bão Táp`; all tests pass.
+- [x] **Batch 2:** `VNU` (`25`), `VNI Windows` (`40`), and `VNI Mac` (`43`) map correctly; `blacklist.rs` uses RAII `OwnedHandle` + cached foreground `HWND` (0 `OpenProcess` calls per steady-state keystroke); double-byte charsets pass `backspaces_bytes`; `Gõ tắt` dialog lifetime & `vi_bs` fixed; `ffi.rs` functions marked `unsafe extern "C"`.
+- [x] **Batch 3:** Dead `PENDING_OUTPUT`/`WM_P3BT_OUTPUT` and unused `Cargo.toml` features removed; helpers deduplicated; WebView2 escaping + `ComAptGuard` fixed; `cargo clippy --all-targets -- -D warnings` passes with **0 warnings** on both crates (default + `--features debug_hook`).
 
 ---
 

@@ -358,37 +358,30 @@ pub fn handle_menu_command(hwnd: HWND, id: u16) {
         IDM_CONFIG => {
             drop(guard);
             crate::gui::open_config_window();
-            return;
         }
         IDM_CONVERTER => {
             drop(guard);
             crate::converter::open_converter_window();
-            return;
         }
         IDM_BLACKLIST => {
             drop(guard);
             crate::blacklist::open_blacklist_window();
-            return;
         }
         IDM_INFO => {
             drop(guard);
             crate::info::open_info_window();
-            return;
         }
         IDM_HOTKEY => {
             drop(guard);
             crate::hotkey::open_hotkey_window();
-            return;
         }
         IDM_APPCS => {
             drop(guard);
             crate::app_charset::open_app_charset_window();
-            return;
         }
         IDM_MACROTBL => {
             drop(guard);
             crate::gui::open_macro_window();
-            return;
         }
         IDM_EXIT => unsafe {
             PostQuitMessage(0);

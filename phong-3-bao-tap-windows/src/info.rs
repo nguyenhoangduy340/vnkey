@@ -8,7 +8,7 @@ static INFO_OPEN: AtomicBool = AtomicBool::new(false);
 pub fn open_info_window() {
     if INFO_OPEN.swap(true, Ordering::SeqCst) { return; }
     std::thread::spawn(|| {
-        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_info()));
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run_info));
         if let Err(e) = r { eprintln!("[info] panic: {e:?}"); }
         INFO_OPEN.store(false, Ordering::Relaxed);
     });
@@ -46,9 +46,8 @@ fn handle_ipc(body: &str, proxy: tao::event_loop::EventLoopProxy<UiEvent>) {
         Ok(v) => v, Err(_) => return,
     };
     let cmd = msg["cmd"].as_str().unwrap_or("");
-    match cmd {
-        "close" => { let _ = proxy.send_event(UiEvent::Close); }
-        _ => {}
+    if cmd == "close" {
+        let _ = proxy.send_event(UiEvent::Close);
     }
 }
 

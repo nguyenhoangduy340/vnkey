@@ -213,17 +213,16 @@ where
     let mut inputs: Vec<INPUT> = Vec::new();
     let fix_rec = FIX_RECOMMEND.load(Ordering::Relaxed);
     let force_vk_back = USE_VK_BACK.load(Ordering::Relaxed);
-    let effective_backspaces;
 
     // Firefox: gửi U+202F (empty char) trước để phá vỡ spell checker state.
     // Thêm 1 backspace để xóa U+202F. (Kỹ thuật từ OpenKey)
-    if fix_rec && backspaces > 0 && has_text && !force_vk_back {
+    let effective_backspaces = if fix_rec && backspaces > 0 && has_text && !force_vk_back {
         inputs.push(make_unicode_input(0x202F, KEYBD_EVENT_FLAGS(0), P3BT_INJECTED_TAG));
         inputs.push(make_unicode_input(0x202F, KEYEVENTF_KEYUP, P3BT_INJECTED_TAG));
-        effective_backspaces = backspaces + 1;
+        backspaces + 1
     } else {
-        effective_backspaces = backspaces;
-    }
+        backspaces
+    };
 
     build_backspace_inputs(&mut inputs, effective_backspaces, has_text);
 

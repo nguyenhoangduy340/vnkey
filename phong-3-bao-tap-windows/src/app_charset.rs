@@ -26,20 +26,32 @@ static AC_OPEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::n
 pub fn open_app_charset_window() {
     if AC_OPEN.swap(true, Ordering::SeqCst) { return; }
     std::thread::spawn(|| {
-        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_app_charset()));
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run_app_charset));
         if let Err(e) = r { eprintln!("[appcs] panic: {e:?}"); }
         AC_OPEN.store(false, Ordering::Relaxed);
     });
+}
+
+#[derive(serde::Serialize)]
+struct AppCharsetRow<'a> {
+    exe: &'a str,
+    cs: i32,
+    name: &'a str,
 }
 
 fn list_json() -> String {
     let map = APP_CHARSETS.lock().unwrap_or_else(|e| e.into_inner());
     let mut entries: Vec<_> = map.iter().collect();
     entries.sort_by_key(|(k, _)| (*k).clone());
-    let items: Vec<String> = entries.iter()
-        .map(|(exe, cs)| format!(r#"{{"exe":"{}","cs":{},"name":"{}"}}"#, exe, cs, cs_name(**cs)))
+    let rows: Vec<AppCharsetRow<'_>> = entries
+        .into_iter()
+        .map(|(exe, &cs)| AppCharsetRow {
+            exe,
+            cs,
+            name: cs_name(cs),
+        })
         .collect();
-    format!("[{}]", items.join(","))
+    webview::json_for_script(&rows)
 }
 
 fn cs_options() -> String {
@@ -90,13 +102,14 @@ fn build_html() -> String {
 
     let script = format!(r#"
 var selected = -1;
+function esc(s) {{ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }}
 function renderList(items) {{
     var box = document.getElementById('listbox');
     if (!items.length) {{ box.innerHTML = '<div class="empty">Chưa có ứng dụng nào</div>'; return; }}
     box.innerHTML = items.map(function(entry, i) {{
         return '<div class="item'+(i===selected?' selected':'')+'" onclick="selectItem('+i+')" style="display:flex;justify-content:space-between">'
-            + '<span>' + entry.exe + '</span>'
-            + '<span style="color:var(--text-dim);font-size:12px">' + entry.name + '</span>'
+            + '<span>' + esc(entry.exe) + '</span>'
+            + '<span style="color:var(--text-dim);font-size:12px">' + esc(entry.name) + '</span>'
             + '</div>';
     }}).join('');
 }}
@@ -162,9 +175,10 @@ fn handle_ipc(body: &str, proxy: tao::event_loop::EventLoopProxy<UiEvent>) {
                 std::thread::sleep(std::time::Duration::from_millis(1500));
                 match crate::blacklist::get_exe_under_cursor() {
                     Some(name) => {
-                        let escaped = name.replace('\'', "\\'");
+                        let name_json = webview::json_for_script(&name);
+                        let status_json = webview::json_for_script(&format!("Đã chọn: {name}"));
                         let _ = proxy2.send_event(UiEvent::Eval(
-                            format!("setInput('{}');setStatus('Đã chọn: {}')", escaped, escaped)));
+                            format!("setInput({name_json});setStatus({status_json})")));
                     }
                     None => {
                         let _ = proxy2.send_event(UiEvent::Eval(
