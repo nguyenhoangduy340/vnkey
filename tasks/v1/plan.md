@@ -1,6 +1,6 @@
 # Implementation Plan: VnKey Windows Hardening & EVKey Auto-Text
 
-Source spec: [SPEC.md](../SPEC.md)  
+Source spec: [SPEC.md](SPEC.md)  
 Revision note: *(updated after dual agent review — aligned `Boundaries`, `Out of Scope`, `webview.rs` owner `HWND`, and `WordBreak`/backup/dialog/trigger details with `SPEC.md` and `tasks/todo.md`)*
 
 ## Overview
@@ -37,7 +37,7 @@ Task 1 (Tag snapshot-28-11-16-46 & capture baseline metrics)
 - **Decouple `macros.txt` from `config.json`:** Store macros in `%APPDATA%\VnKey\macros.txt` (EVKey `key||value` format) with atomic temp+rename writes so `Ctrl+Shift` mode toggles never rewrite 2,048 macros or stall `ENGINE.lock()` in the keyboard hook.
 - **Zero-allocation hot paths:** Use a reusable scratch buffer in `Engine` + zero-alloc `MacroTable::lookup_lower()`, and gate all `debug_log` calls *and* prep work (`timer_start`, `get_foreground_exe_cached`, `utf8_text` alloc) behind `#[cfg(feature = "debug_hook")]`.
 - **Preserve FFI & existing `MacroTable` API:** Keep `load_from_text`, `to_text`, and `lookup()` unchanged for `vnkey-engine/src/ffi.rs` and `integration.rs`.
-- **Scope, Boundaries & Offloaded Details *(updated after dual agent review)*:** Strict Windows-only V1 (`vnkey-macos/`, `vnkey-fcitx5/`, `vnkey-ibus/` untouched; VNI collisions & elevated UIPI windows out of scope); 100% offline with zero network calls; no new third-party crates (`Win32_UI_Controls_Dialogs` only); conditional `macros.txt.bak` backup (only if `macros.txt` exists) and temp-table validation before replace confirmation. Exact `Commands`, `Project Structure`, `Testing Strategy`, and `Success Criteria` checklists live in [SPEC.md](../SPEC.md) and [tasks/todo.md](todo.md).
+- **Scope, Boundaries & Offloaded Details *(updated after dual agent review)*:** Strict Windows-only V1 (`vnkey-macos/`, `vnkey-fcitx5/`, `vnkey-ibus/` untouched; VNI collisions & elevated UIPI windows out of scope); 100% offline with zero network calls; no new third-party crates (`Win32_UI_Controls_Dialogs` only); conditional `macros.txt.bak` backup (only if `macros.txt` exists) and temp-table validation before replace confirmation. Exact `Commands`, `Project Structure`, `Testing Strategy`, and `Success Criteria` checklists live in [SPEC.md](SPEC.md) and [todo.md](todo.md).
 
 ## Task List
 

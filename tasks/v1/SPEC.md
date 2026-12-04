@@ -1,4 +1,4 @@
-# Spec: VnKey Windows Hardening & EVKey Auto-Text — V1
+﻿# Spec: VnKey Windows Hardening & EVKey Auto-Text — V1
 
 * **Author:** Daniel Nguyen
 * **Date:** 2026-12-02

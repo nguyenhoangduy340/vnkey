@@ -1,6 +1,6 @@
 # Task List: VnKey Windows Hardening & EVKey Auto-Text
 
-Source spec: [SPEC.md](../SPEC.md) | Plan: [tasks/plan.md](plan.md)  
+Source spec: [SPEC.md](SPEC.md) | Plan: [plan.md](plan.md)  
 Revision note: *(updated after dual agent review — added `bench_` command, per-task `cargo test` & `--features debug_hook` checks, `run_as_admin` grep check, `backspaces_bytes`/Telex `MapChar` & `evkmacro.txt` AC coverage, active typing CPU/RAM & target apps)*
 
 ---
