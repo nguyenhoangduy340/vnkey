@@ -6,7 +6,7 @@ Cảm ơn bạn quan tâm đến VnKey! Dưới đây là hướng dẫn để �
 
 Mở [issue mới](https://github.com/marixdev/vnkey/issues/new?template=bug_report.yml) với các thông tin:
 
-- Hệ điều hành và phiên bản (Windows 11, macOS 15, Ubuntu 24.04, …)
+- Hệ điều hành và phiên bản Windows (VD: Windows 11 24H2, Windows 10 22H2)
 - Phiên bản VnKey
 - Kiểu gõ đang dùng (Telex, VNI, …)
 - Các bước để tái hiện lỗi
@@ -34,44 +34,21 @@ Mở [issue mới](https://github.com/marixdev/vnkey/issues/new?template=feature
 ## Kiến trúc dự án
 
 ```
-vnkey-engine/    Rust     Core engine + C FFI (staticlib)
+vnkey-engine/    Rust     Core engine
 vnkey-windows/   Rust     Ứng dụng Windows (Win32 + WebView2)
-vnkey-macos/     Obj-C    Input method cho macOS (IMKit)
-vnkey-fcitx5/    C++      Fcitx5 addon cho Linux
-vnkey-ibus/      C        IBus engine cho Linux
 ```
 
-- **vnkey-engine** là thư viện dùng chung, export qua C FFI. Thay đổi engine ảnh hưởng tất cả nền tảng.
-- Mỗi platform module build riêng, link với `libvnkey_engine.a`.
+- **vnkey-engine** là thư viện xử lý tiếng Việt cốt lõi dùng chung cho `vnkey-windows`.
 
 ## Môi trường phát triển
 
-### Yêu cầu chung
+### Yêu cầu
 - Rust toolchain (stable)
-- CMake ≥ 3.16 (cho Linux builds)
 
 ### Windows
 ```powershell
 cd vnkey-windows
 cargo build --release
-```
-
-### Linux (Fcitx5)
-```bash
-cd vnkey-engine && cargo build --release && cd ..
-cd vnkey-fcitx5 && bash scripts/build.sh package
-```
-
-### Linux (IBus)
-```bash
-cd vnkey-engine && cargo build --release && cd ..
-cd vnkey-ibus && mkdir build && cd build
-cmake .. -DCMAKE_BUILD_TYPE=Release && make -j$(nproc)
-```
-
-### macOS
-```bash
-cd vnkey-macos && ./build.sh install
 ```
 
 ## Quy tắc ứng xử

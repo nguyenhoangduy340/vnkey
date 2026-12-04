@@ -1,9 +1,6 @@
 # Rust build output
 target/
 
-# CMake build output
-build/
-
 # IDE
 .vscode/
 .idea/
@@ -12,12 +9,7 @@ build/
 *~
 
 # OS
-.DS_Store
 Thumbs.db
-
-# Packages (build artifacts)
-*.deb
-*.rpm
 
 # Old VnKey decompiled binaries
 VNKEY/

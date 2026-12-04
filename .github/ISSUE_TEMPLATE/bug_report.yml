@@ -2,23 +2,11 @@ name: Báo lỗi / Bug Report
 description: Báo cáo lỗi để giúp cải thiện VnKey
 labels: ["bug"]
 body:
-  - type: dropdown
-    id: platform
-    attributes:
-      label: Nền tảng / Platform
-      options:
-        - Windows
-        - macOS
-        - Linux (Fcitx5)
-        - Linux (IBus)
-    validations:
-      required: true
-
   - type: input
     id: os-version
     attributes:
-      label: Phiên bản OS
-      placeholder: "VD: Windows 11 24H2, macOS 15.3, Ubuntu 24.04"
+      label: Phiên bản Windows
+      placeholder: "VD: Windows 11 24H2, Windows 10 22H2"
     validations:
       required: true
 
