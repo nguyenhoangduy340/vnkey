@@ -148,19 +148,19 @@ Deferred V3 spec: [tasks/v3/SPEC.md](../v3/SPEC.md)
 ### Task 10: Mark Raw-Pointer Singleton FFI Functions `unsafe extern "C"` (`ffi.rs`)
 **Description:** Mark `p3bt_process`, `p3bt_backspace`, and `p3bt_add_macro` in `phong-3-bao-tap-engine/src/ffi.rs` as `pub unsafe extern "C" fn` with `# Safety` documentation (matching the instance FFI functions in the same file, identical C ABI) to resolve all 10 `clippy::not_unsafe_ptr_arg_deref` errors.
 **Acceptance criteria:**
-- [ ] `cargo clippy --manifest-path phong-3-bao-tap-engine\Cargo.toml --all-targets` compiles with 0 errors.
-- [ ] `# Safety` doc comments describe pointer preconditions on all 3 functions.
+- [x] `cargo clippy --manifest-path phong-3-bao-tap-engine\Cargo.toml --all-targets` compiles with 0 errors.
+- [x] `# Safety` doc comments describe pointer preconditions on all 3 functions.
 **Verification:**
-- [ ] Tests pass: `cargo test --manifest-path phong-3-bao-tap-engine\Cargo.toml`
-- [ ] Clippy passes with 0 errors: `cargo clippy --manifest-path phong-3-bao-tap-engine\Cargo.toml --all-targets`
+- [x] Tests pass: `cargo test --manifest-path phong-3-bao-tap-engine\Cargo.toml`
+- [x] Clippy passes with 0 errors: `cargo clippy --manifest-path phong-3-bao-tap-engine\Cargo.toml --all-targets`
 **Dependencies:** Task 1
 **Files likely touched:**
 - `phong-3-bao-tap-engine/src/ffi.rs`
 **Estimated scope:** XS (1 file)
 
 ### Checkpoint 2: After Batch 2 (Tasks 6–10)
-- [ ] All engine & Windows tests pass (including Batch 2 regression tests)
-- [ ] `phong-3-bao-tap-engine` Clippy reports 0 errors
+- [x] All engine & Windows tests pass (including Batch 2 regression tests)
+- [x] `phong-3-bao-tap-engine` Clippy reports 0 errors
 
 ---
 

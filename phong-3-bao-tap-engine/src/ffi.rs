@@ -49,8 +49,11 @@ pub extern "C" fn p3bt_cleanup() {
 /// Byte UTF-8 đầu ra ghi vào `out_buf` (tối đa `out_len` byte).
 /// Độ dài thực tế ghi vào `actual_len`.
 /// Trả 1 nếu phím được xử lý, 0 nếu không.
+/// # Safety
+/// Các con trỏ không null (`out_buf` với độ dài ít nhất `out_len` byte,
+/// `actual_len`, `backspaces`, `backspaces_bytes`) phải hợp lệ và trỏ tới vùng nhớ có thể ghi.
 #[no_mangle]
-pub extern "C" fn p3bt_process(
+pub unsafe extern "C" fn p3bt_process(
     key_code: u32,
     out_buf: *mut u8,
     out_len: usize,
@@ -80,8 +83,11 @@ pub extern "C" fn p3bt_process(
 }
 
 /// Xử lý phím backspace. Trả 1 nếu xử lý, 0 nếu không.
+/// # Safety
+/// Các con trỏ không null (`out_buf` với độ dài ít nhất `out_len` byte,
+/// `actual_len`, `backspaces`, `backspaces_bytes`) phải hợp lệ và trỏ tới vùng nhớ có thể ghi.
 #[no_mangle]
-pub extern "C" fn p3bt_backspace(
+pub unsafe extern "C" fn p3bt_backspace(
     out_buf: *mut u8,
     out_len: usize,
     actual_len: *mut usize,
@@ -163,8 +169,10 @@ pub extern "C" fn p3bt_at_word_beginning() -> i32 {
 }
 
 /// Thêm macro. Trả 1 nếu thành công, 0 nếu thất bại.
+/// # Safety
+/// `key` và `value` (khi khác null) phải là chuỗi C hợp lệ kết thúc bằng byte null.
 #[no_mangle]
-pub extern "C" fn p3bt_add_macro(key: *const c_char, value: *const c_char) -> i32 {
+pub unsafe extern "C" fn p3bt_add_macro(key: *const c_char, value: *const c_char) -> i32 {
     if key.is_null() || value.is_null() {
         return 0;
     }

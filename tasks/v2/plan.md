@@ -63,10 +63,10 @@ Detailed acceptance criteria, verification commands, and file lists live in [tod
 - [x] Task 7: Fix `blacklist.rs` `HANDLE` leak (`OwnedHandle`), poison panic, and uncached `hook.rs` foreground lookup
 - [x] Task 8: Pass `result.backspaces_bytes` for double-byte charsets (`40..=43`) in `hook.rs`
 - [x] Task 9: Fix `gui.rs` `Gõ tắt` cross-thread modal lifetime checks and `vi_bs` off-by-1 + navigation `vi_reset`
-- [ ] Task 10: Mark `p3bt_process`, `p3bt_backspace`, and `p3bt_add_macro` as `unsafe extern "C"` in `ffi.rs`
+- [x] Task 10: Mark `p3bt_process`, `p3bt_backspace`, and `p3bt_add_macro` as `unsafe extern "C"` in `ffi.rs`
 
 ### Checkpoint 2: After Batch 2 (Tasks 6–10)
-- [ ] All existing + new Batch 2 regression tests pass; `phong-3-bao-tap-engine` Clippy has 0 errors
+- [x] All existing + new Batch 2 regression tests pass; `phong-3-bao-tap-engine` Clippy has 0 errors
 
 ### Phase 3: Batch 3 — Cleanup, Deduplication & Zero-Warning Clippy
 - [ ] Task 11: Add `Charset::from_id`, `try_cs_name` & `IM_NAMES`, deduplicate `MacroTable::upsert_entry`, remove unused `vnlexi::VN_STD_CHAR_OFFSET`, and clear all engine Clippy warnings
