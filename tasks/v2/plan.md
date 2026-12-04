@@ -69,7 +69,7 @@ Detailed acceptance criteria, verification commands, and file lists live in [tod
 - [x] All existing + new Batch 2 regression tests pass; `phong-3-bao-tap-engine` Clippy has 0 errors
 
 ### Phase 3: Batch 3 — Cleanup, Deduplication & Zero-Warning Clippy
-- [ ] Task 11: Add `Charset::from_id`, `try_cs_name` & `IM_NAMES`, deduplicate `MacroTable::upsert_entry`, remove unused `vnlexi::VN_STD_CHAR_OFFSET`, and clear all engine Clippy warnings
+- [x] Task 11: Add `Charset::from_id`, `try_cs_name` & `IM_NAMES`, deduplicate `MacroTable::upsert_entry`, remove unused `vnlexi::VN_STD_CHAR_OFFSET`, and clear all engine Clippy warnings
 - [ ] Task 12: Consolidate Windows charset/IM tables, remove dead `PENDING_OUTPUT`/`WM_P3BT_OUTPUT`, duplicate `wnd_proc` `WM_P3BT_UPDATE_ICON` arm & unused `Cargo.toml` features, and deduplicate `send.rs` & `hook.rs`
 - [ ] Task 13: Add `ComAptGuard` & `without_provenance` icon fix to `webview.rs`, escape WebView2 JSON/HTML/JS in older dialogs, fix `osd.rs`/`converter.rs` nits, and clear all Windows Clippy warnings
 

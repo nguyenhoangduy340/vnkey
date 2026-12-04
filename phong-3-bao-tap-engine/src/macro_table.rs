@@ -122,29 +122,34 @@ impl MacroTable {
         }
     }
 
-    /// Thêm mục macro. Trả false nếu bảng đầy (khi thêm khóa mới) hoặc key quá dài.
-    pub fn add(&mut self, key: &str, value: &str) -> bool {
-        if key.len() > MAX_MACRO_LEN {
-            return false;
-        }
-        let clean_value = normalize_macro_value(value);
+    /// Chèn mới hoặc ghi đè một mục đã chuẩn hóa.
+    /// Trả `Some(true)` nếu thêm mới, `Some(false)` nếu ghi đè, `None` nếu đầy bảng.
+    fn upsert_entry(&mut self, key: &str, clean_value: String) -> Option<bool> {
         let lower_key = key.to_lowercase();
         if let Some(&idx) = self.lookup.get(&lower_key) {
             self.entries[idx].key = key.to_string();
             self.entries[idx].value = clean_value;
-            true
+            Some(false)
+        } else if self.entries.len() >= MAX_MACRO_ENTRIES {
+            None
         } else {
-            if self.entries.len() >= MAX_MACRO_ENTRIES {
-                return false;
-            }
             let idx = self.entries.len();
             self.entries.push(MacroEntry {
                 key: key.to_string(),
                 value: clean_value,
             });
             self.lookup.insert(lower_key, idx);
-            true
+            Some(true)
         }
+    }
+
+    /// Thêm mục macro. Trả false nếu bảng đầy (khi thêm khóa mới) hoặc key quá dài.
+    pub fn add(&mut self, key: &str, value: &str) -> bool {
+        if key.len() > MAX_MACRO_LEN {
+            return false;
+        }
+        let clean_value = normalize_macro_value(value);
+        self.upsert_entry(key, clean_value).is_some()
     }
 
     /// Thêm mục macro có kiểm tra khóa hợp lệ (cho UI / nhập tay).
@@ -163,23 +168,8 @@ impl MacroTable {
             }
             Err(MacroKeyError::TooLong) => return Err("Từ viết tắt vượt quá 256 byte"),
         }
-        let lower_key = key.to_lowercase();
-        if let Some(&idx) = self.lookup.get(&lower_key) {
-            self.entries[idx].key = key.to_string();
-            self.entries[idx].value = value;
-            Ok(false)
-        } else {
-            if self.entries.len() >= MAX_MACRO_ENTRIES {
-                return Err("Bảng gõ tắt đã đạt giới hạn tối đa 2048 mục");
-            }
-            let idx = self.entries.len();
-            self.entries.push(MacroEntry {
-                key: key.to_string(),
-                value,
-            });
-            self.lookup.insert(lower_key, idx);
-            Ok(true)
-        }
+        self.upsert_entry(key, value)
+            .ok_or("Bảng gõ tắt đã đạt giới hạn tối đa 2048 mục")
     }
 
     /// Tra macro theo key đã chuyển chữ thường (không cấp phát heap).
@@ -280,21 +270,10 @@ impl MacroTable {
                 }
             }
 
-            let lower_key = key.to_lowercase();
-            if let Some(&idx) = self.lookup.get(&lower_key) {
-                self.entries[idx].key = key.to_string();
-                self.entries[idx].value = val;
-                stats.overwritten_duplicates += 1;
-            } else if self.entries.len() >= MAX_MACRO_ENTRIES {
-                stats.dropped_capacity_limit += 1;
-            } else {
-                let idx = self.entries.len();
-                self.entries.push(MacroEntry {
-                    key: key.to_string(),
-                    value: val,
-                });
-                self.lookup.insert(lower_key, idx);
-                stats.imported += 1;
+            match self.upsert_entry(key, val) {
+                Some(true) => stats.imported += 1,
+                Some(false) => stats.overwritten_duplicates += 1,
+                None => stats.dropped_capacity_limit += 1,
             }
         }
         stats

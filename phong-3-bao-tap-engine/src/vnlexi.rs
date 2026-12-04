@@ -57,7 +57,7 @@ impl VnLexiName {
     pub fn from_i16(val: i16) -> Self {
         if val >= VnLexiName::NonVnChar as i16 && val < VnLexiName::LastChar as i16 {
             // SAFETY: repr(i16), variant liên tục -1..LastChar, đã kiểm tra biên
-            unsafe { std::mem::transmute(val) }
+            unsafe { std::mem::transmute::<i16, VnLexiName>(val) }
         } else {
             VnLexiName::NonVnChar
         }
@@ -125,9 +125,6 @@ static IS_VN_VOWEL: once_cell::sync::Lazy<Vec<bool>> = once_cell::sync::Lazy::ne
     table[0] = false; // NonVnChar
     table
 });
-
-/// Offset chuẩn StdVnChar để chuyển vnSym sang StdVnChar
-pub const VN_STD_CHAR_OFFSET: u32 = 0x100; // Giá trị StdVnChar bắt đầu từ 256
 
 /// Ánh xạ VnLexiName sang dạng chuẩn không dấu
 /// Ví dụ: a1 -> a, ar3 -> ar, v.v.
@@ -216,7 +213,7 @@ pub enum VowelSeq {
 impl VowelSeq {
     pub fn from_i16(val: i16) -> Self {
         if val >= VowelSeq::Nil as i16 && val <= VowelSeq::VS_YERU as i16 {
-            unsafe { std::mem::transmute(val) }
+            unsafe { std::mem::transmute::<i16, VowelSeq>(val) }
         } else {
             VowelSeq::Nil
         }
@@ -246,7 +243,7 @@ pub enum ConSeq {
 impl ConSeq {
     pub fn from_i16(val: i16) -> Self {
         if val >= ConSeq::Nil as i16 && val <= ConSeq::CS_X as i16 {
-            unsafe { std::mem::transmute(val) }
+            unsafe { std::mem::transmute::<i16, ConSeq>(val) }
         } else {
             ConSeq::Nil
         }

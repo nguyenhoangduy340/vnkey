@@ -254,7 +254,7 @@ impl Engine {
         for ch in text.chars() {
             let code = ch as u32;
             // Chỉ nạp ký tự ASCII in được
-            if code < 0x21 || code > 0x7E {
+            if !(0x21..=0x7E).contains(&code) {
                 // Ký tự không phải ASCII → reset và bỏ qua
                 self.reset();
                 fed = false;
@@ -559,8 +559,8 @@ impl Engine {
         }
 
         let mut count = 0;
-        for i in start..end {
-            if chars[i] as u32 > 127 {
+        for &ch in &chars[start..end] {
+            if ch as u32 > 127 {
                 count += 2; // ký tự tiếng Việt = 2 bytes trong VNI
             } else {
                 count += 1; // ASCII = 1 byte
@@ -890,9 +890,7 @@ impl Engine {
                     + self.get_tone_position(prev_vs, true);
                 let tone = self.buffer[prev_tone_pos as usize].tone;
 
-                let new_vs = if lower_sym != can_sym && tone != 0 {
-                    VowelSeq::Nil
-                } else if prev_info.len == 3 {
+                let new_vs = if (lower_sym != can_sym && tone != 0) || prev_info.len == 3 {
                     VowelSeq::Nil
                 } else if prev_info.len == 2 {
                     lookup_vseq(prev_info.v[0], prev_info.v[1], can_sym)
@@ -1017,7 +1015,7 @@ impl Engine {
                 self.buffer[idx].c1_offset = -1;
                 self.buffer[idx].c2_offset = -1;
                 self.buffer[idx].v_offset = -1;
-                return false;
+                false
             }
             WordForm::Empty => {
                 self.buffer[idx].form = WordForm::C;
@@ -1025,7 +1023,7 @@ impl Engine {
                 self.buffer[idx].c2_offset = -1;
                 self.buffer[idx].v_offset = -1;
                 self.buffer[idx].cseq = lookup_cseq1(lower_sym);
-                return false;
+                false
             }
             WordForm::V | WordForm::CV => {
                 let prev_vs = self.buffer[prev_idx].vseq;
@@ -1098,7 +1096,7 @@ impl Engine {
                     self.buffer[idx].c2_offset = -1;
                     self.buffer[idx].v_offset = -1;
                 }
-                return false;
+                false
             }
             WordForm::C | WordForm::VC | WordForm::CVC => {
                 let prev_cs = self.buffer[prev_idx].cseq;
@@ -1155,7 +1153,7 @@ impl Engine {
                     }
                     self.buffer[idx].cseq = new_cs;
                 }
-                return false;
+                false
             }
         }
     }

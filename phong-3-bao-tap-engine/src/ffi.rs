@@ -491,31 +491,6 @@ pub unsafe extern "C" fn p3bt_engine_free_string(s: *mut c_char) {
 
 // ==================== Chuyển đổi bảng mã ====================
 
-fn charset_from_id(id: i32) -> Option<Charset> {
-    match id {
-        0 => Some(Charset::Unicode),
-        1 => Some(Charset::Utf8),
-        2 => Some(Charset::NcrDec),
-        3 => Some(Charset::NcrHex),
-        4 => Some(Charset::UniDecomposed),
-        5 => Some(Charset::WinCP1258),
-        6 => Some(Charset::UniCString),
-        10 => Some(Charset::Viqr),
-        11 => Some(Charset::Utf8Viqr),
-        20 => Some(Charset::Tcvn3),
-        21 => Some(Charset::Vps),
-        22 => Some(Charset::Viscii),
-        23 => Some(Charset::Bkhcm1),
-        24 => Some(Charset::VietwareF),
-        25 => Some(Charset::Isc),
-        40 => Some(Charset::VniWin),
-        41 => Some(Charset::Bkhcm2),
-        42 => Some(Charset::VietwareX),
-        43 => Some(Charset::VniMac),
-        _ => None,
-    }
-}
-
 /// Chuyển văn bản UTF-8 sang bảng mã đích.
 /// Trả 0 nếu thành công, -1 nếu lỗi.
 /// # Safety
@@ -532,7 +507,7 @@ pub unsafe extern "C" fn p3bt_charset_from_utf8(
     if input.is_null() || out_buf.is_null() || actual_len.is_null() {
         return -1;
     }
-    let cs = match charset_from_id(charset_id) {
+    let cs = match Charset::from_id(charset_id) {
         Some(cs) => cs,
         None => return -1,
     };
@@ -574,7 +549,7 @@ pub unsafe extern "C" fn p3bt_charset_to_utf8(
     if input.is_null() || out_buf.is_null() || actual_len.is_null() {
         return -1;
     }
-    let cs = match charset_from_id(charset_id) {
+    let cs = match Charset::from_id(charset_id) {
         Some(cs) => cs,
         None => return -1,
     };

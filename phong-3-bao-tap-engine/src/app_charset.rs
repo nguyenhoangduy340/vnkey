@@ -39,11 +39,20 @@ pub const CS_NAMES: [&str; 12] = [
     "VIQR", "TCVN3 (ABC)", "VPS", "VISCII", "VNU", "VNI Windows", "VNI Mac",
 ];
 
-pub fn cs_name(id: i32) -> &'static str {
+pub const IM_NAMES: [&str; 5] = ["Telex", "Simple Telex", "VNI", "VIQR", "MS Vietnamese"];
+
+pub fn try_cs_name(id: i32) -> Option<&'static str> {
     CS_IDS.iter().zip(CS_NAMES.iter())
         .find(|(&cid, _)| cid == id)
         .map(|(_, name)| *name)
-        .unwrap_or("UTF-8")
+}
+
+pub fn im_name(id: i32) -> Option<&'static str> {
+    IM_NAMES.get(usize::try_from(id).ok()?).copied()
+}
+
+pub fn cs_name(id: i32) -> &'static str {
+    try_cs_name(id).unwrap_or("UTF-8")
 }
 
 pub fn cs_index(id: i32) -> usize {
@@ -95,5 +104,28 @@ pub fn from_json(s: &str) {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_try_cs_name_and_im_name() {
+        for (&id, &expected) in CS_IDS.iter().zip(CS_NAMES.iter()) {
+            assert_eq!(try_cs_name(id), Some(expected));
+            assert_eq!(cs_name(id), expected);
+        }
+        assert_eq!(try_cs_name(-1), None);
+        assert_eq!(try_cs_name(99), None);
+        assert_eq!(cs_name(99), "UTF-8");
+
+        assert_eq!(IM_NAMES.len(), 5);
+        for (idx, &expected) in IM_NAMES.iter().enumerate() {
+            assert_eq!(im_name(idx as i32), Some(expected));
+        }
+        assert_eq!(im_name(-1), None);
+        assert_eq!(im_name(5), None);
     }
 }

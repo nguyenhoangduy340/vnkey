@@ -169,12 +169,12 @@ Deferred V3 spec: [tasks/v3/SPEC.md](../v3/SPEC.md)
 ### Task 11: Engine Table Consolidation & Zero-Warning Clippy (`phong-3-bao-tap-engine`)
 **Description:** Add `Charset::from_id(id: i32) -> Option<Charset>` in `charset/mod.rs`, `app_charset::try_cs_name(id: i32) -> Option<&'static str>`, and canonical `IM_NAMES` / `im_name` in `app_charset.rs`; update `ffi.rs` to use `Charset::from_id`; extract private `MacroTable::upsert_entry` shared by `add`, `add_validated`, and `load_from_evkey`; remove unused `vnlexi::VN_STD_CHAR_OFFSET`; add unit tests for `Charset::from_id` and `try_cs_name`/`im_name`; and fix `engine.rs:893-896` `if_same_then_else` plus all remaining Clippy warnings across `phong-3-bao-tap-engine` (`src/`, `examples/`, `tests/`).
 **Acceptance criteria:**
-- [ ] `Charset::from_id` covers all 19 `Charset` variants (unit-tested); `ffi.rs` delegates to it; `try_cs_name` & `im_name` are unit-tested.
-- [ ] `MacroTable` upsert logic lives in one helper without changing `EvkeyImportStats` or capacity behavior.
-- [ ] `cargo clippy --manifest-path phong-3-bao-tap-engine\Cargo.toml --all-targets -- -D warnings` passes with 0 warnings.
+- [x] `Charset::from_id` covers all 19 `Charset` variants (unit-tested); `ffi.rs` delegates to it; `try_cs_name` & `im_name` are unit-tested.
+- [x] `MacroTable` upsert logic lives in one helper without changing `EvkeyImportStats` or capacity behavior.
+- [x] `cargo clippy --manifest-path phong-3-bao-tap-engine\Cargo.toml --all-targets -- -D warnings` passes with 0 warnings.
 **Verification:**
-- [ ] Tests pass: `cargo test --manifest-path phong-3-bao-tap-engine\Cargo.toml`
-- [ ] Strict Clippy passes: `cargo clippy --manifest-path phong-3-bao-tap-engine\Cargo.toml --all-targets -- -D warnings`
+- [x] Tests pass: `cargo test --manifest-path phong-3-bao-tap-engine\Cargo.toml`
+- [x] Strict Clippy passes: `cargo clippy --manifest-path phong-3-bao-tap-engine\Cargo.toml --all-targets -- -D warnings`
 **Dependencies:** Task 10
 **Files likely touched:**
 - `phong-3-bao-tap-engine/src/charset/mod.rs`

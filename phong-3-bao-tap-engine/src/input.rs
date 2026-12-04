@@ -45,7 +45,7 @@ impl KeyEvType {
     pub fn from_u8(v: u8) -> Self {
         if v <= KeyEvType::Normal as u8 {
             // SAFETY: repr(u8), các variant liên tục 0..=Normal, đã kiểm tra biên
-            unsafe { std::mem::transmute(v) }
+            unsafe { std::mem::transmute::<u8, KeyEvType>(v) }
         } else {
             KeyEvType::Normal
         }
@@ -143,11 +143,7 @@ pub static VIQR_MAPPING: &[KeyMapping] = &[
 ];
 
 /// Ký hiệu ngắt từ
-pub static WORD_BREAK_SYMS: &[u8] = &[
-    b',', b';', b':', b'.', b'"', b'\'', b'!', b'?', b' ',
-    b'<', b'>', b'=', b'+', b'-', b'*', b'/', b'\\',
-    b'_', b'@', b'#', b'$', b'%', b'&', b'(', b')', b'{', b'}', b'[', b']', b'|',
-];
+pub static WORD_BREAK_SYMS: &[u8] = b",;:.\"'!? <>=+-*/\\_@#$%&(){}[]|";
 
 /// Bộ xử lý đầu vào: chuyển mã phím thành sự kiện
 pub struct InputProcessor {

@@ -13,10 +13,11 @@ mod data;
 pub use data::TOTAL_VNCHARS;
 
 /// Mã bảng mã tương ứng hằng số C gốc
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(i32)]
 pub enum Charset {
     Unicode = 0,
+    #[default]
     Utf8 = 1,
     NcrDec = 2,
     NcrHex = 3,
@@ -37,13 +38,33 @@ pub enum Charset {
     VniMac = 43,
 }
 
-impl Default for Charset {
-    fn default() -> Self {
-        Charset::Utf8
-    }
-}
-
 impl Charset {
+    /// Phân tích bảng mã từ ID số C gốc.
+    pub fn from_id(id: i32) -> Option<Charset> {
+        match id {
+            0 => Some(Charset::Unicode),
+            1 => Some(Charset::Utf8),
+            2 => Some(Charset::NcrDec),
+            3 => Some(Charset::NcrHex),
+            4 => Some(Charset::UniDecomposed),
+            5 => Some(Charset::WinCP1258),
+            6 => Some(Charset::UniCString),
+            10 => Some(Charset::Viqr),
+            11 => Some(Charset::Utf8Viqr),
+            20 => Some(Charset::Tcvn3),
+            21 => Some(Charset::Vps),
+            22 => Some(Charset::Viscii),
+            23 => Some(Charset::Bkhcm1),
+            24 => Some(Charset::VietwareF),
+            25 => Some(Charset::Isc),
+            40 => Some(Charset::VniWin),
+            41 => Some(Charset::Bkhcm2),
+            42 => Some(Charset::VietwareX),
+            43 => Some(Charset::VniMac),
+            _ => None,
+        }
+    }
+
     /// Phân tích bảng mã từ tên (không phân biệt hoa/thường)
     pub fn from_name(name: &str) -> Option<Charset> {
         let upper = name.to_uppercase();
@@ -346,8 +367,7 @@ fn decode_double_byte(input: &[u8], table: &[u16; TOTAL_VNCHARS], extra_table: O
     let mut lookup: Vec<u32> = Vec::with_capacity(TOTAL_VNCHARS * 2);
     let mut std_map = [0u16; 256];
 
-    for i in 0..TOTAL_VNCHARS {
-        let w = table[i];
+    for (i, &w) in table.iter().enumerate() {
         if w >> 8 != 0 {
             std_map[(w >> 8) as usize] = 0xFFFF;
         } else if std_map[w as usize] == 0 {
@@ -371,7 +391,7 @@ fn decode_double_byte(input: &[u8], table: &[u16; TOTAL_VNCHARS], extra_table: O
         }
     }
 
-    lookup.sort_by(|a, b| (*a as u16).cmp(&(*b as u16)));
+    lookup.sort_by_key(|a| *a as u16);
 
     let mut result = Vec::with_capacity(input.len());
     let mut i = 0;
@@ -741,8 +761,7 @@ fn encode_single_byte(chars: &[StdVnChar], table: &[u8; TOTAL_VNCHARS]) -> Vec<u
 
 fn encode_double_byte(chars: &[StdVnChar], table: &[u16; TOTAL_VNCHARS]) -> Vec<u8> {
     let mut std_map = [0u16; 256];
-    for i in 0..TOTAL_VNCHARS {
-        let w = table[i];
+    for (i, &w) in table.iter().enumerate() {
         if w >> 8 != 0 {
             std_map[(w >> 8) as usize] = 0xFFFF;
         } else if std_map[w as usize] == 0 {
@@ -883,5 +902,21 @@ fn hex_digit_value(b: u8) -> u8 {
         b'a'..=b'f' => b - b'a' + 10,
         b'A'..=b'F' => b - b'A' + 10,
         _ => 0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_charset_from_id_roundtrip() {
+        assert_eq!(Charset::all().len(), 19);
+        for &cs in Charset::all() {
+            assert_eq!(Charset::from_id(cs as i32), Some(cs));
+        }
+        for bad in [-1, 7, 12, 30, 99, i32::MAX] {
+            assert_eq!(Charset::from_id(bad), None);
+        }
     }
 }
