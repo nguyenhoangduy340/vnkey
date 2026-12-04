@@ -1,12 +1,12 @@
 [package]
-name = "vnkey-engine"
+name = "phong-3-bao-tap-engine"
 version = "1.0.3"
 edition = "2021"
-description = "Cross-platform Vietnamese input engine (VnKey)"
+description = "Cross-platform Vietnamese input engine (Phong 3 Bao Tap)"
 license = "GPL-3.0-or-later"
 
 [lib]
-name = "vnkey_engine"
+name = "phong_3_bao_tap_engine"
 crate-type = ["lib", "staticlib"]
 
 [dependencies]

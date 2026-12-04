@@ -1,4 +1,4 @@
-//! VnKey Engine — Bộ xử lý gõ tiếng Việt đa nền tảng
+//! Phong 3 Bão Táp Engine — Bộ xử lý gõ tiếng Việt đa nền tảng
 //!
 //! Viết bằng Rust, hỗ trợ Telex, VNI, VIQR và nhiều bảng mã đầu ra.
 

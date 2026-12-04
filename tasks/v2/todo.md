@@ -10,12 +10,12 @@ Deferred V3 spec: [tasks/v3/SPEC.md](../v3/SPEC.md)
 ### Task 1: Rebrand Engine Crate & FFI (`vnkey-engine/` → `phong-3-bao-tap-engine/`)
 **Description:** Rename the engine directory to `phong-3-bao-tap-engine/`, update `Cargo.toml` (`name = "phong-3-bao-tap-engine"`, `description`, `[lib] name = "phong_3_bao_tap_engine"`) and `Cargo.lock`, rename C FFI exports in `src/ffi.rs` from `vnkey_*`/`VnKeyEngine` to `p3bt_*`/`P3btEngine`, update `src/lib.rs`, `examples/trace_tone.rs`, and `tests/integration.rs`, and point the Windows `Cargo.toml` path dependency at `../phong-3-bao-tap-engine` so the workspace continues compiling.
 **Acceptance criteria:**
-- [ ] `phong-3-bao-tap-engine/` exists and `vnkey-engine/` is removed (via `git mv`).
-- [ ] Package name is `phong-3-bao-tap-engine`, library crate name is `phong_3_bao_tap_engine`, `Cargo.lock` is updated, and all FFI symbols use `p3bt_*` / `P3btEngine`.
-- [ ] All 44 engine integration tests and `trace_tone` example compile and pass.
+- [x] `phong-3-bao-tap-engine/` exists and `vnkey-engine/` is removed (via `git mv`).
+- [x] Package name is `phong-3-bao-tap-engine`, library crate name is `phong_3_bao_tap_engine`, `Cargo.lock` is updated, and all FFI symbols use `p3bt_*` / `P3btEngine`.
+- [x] All 44 engine integration tests and `trace_tone` example compile and pass.
 **Verification:**
-- [ ] Tests pass: `cargo test --manifest-path phong-3-bao-tap-engine\Cargo.toml`
-- [ ] Build succeeds: `cargo check --manifest-path phong-3-bao-tap-engine\Cargo.toml --all-targets`
+- [x] Tests pass: `cargo test --manifest-path phong-3-bao-tap-engine\Cargo.toml`
+- [x] Build succeeds: `cargo check --manifest-path phong-3-bao-tap-engine\Cargo.toml --all-targets`
 **Dependencies:** None
 **Files likely touched:**
 - `vnkey-engine/` → `phong-3-bao-tap-engine/` (`Cargo.toml`, `Cargo.lock`, `src/lib.rs`, `src/ffi.rs`, `examples/trace_tone.rs`, `tests/integration.rs`)

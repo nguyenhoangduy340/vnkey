@@ -13,7 +13,7 @@ name = "vnkey"
 path = "src/main.rs"
 
 [dependencies]
-vnkey-engine = { path = "../vnkey-engine" }
+vnkey_engine = { package = "phong-3-bao-tap-engine", path = "../phong-3-bao-tap-engine" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tao = { version = "0.35.0", features = ["rwh_06"] }

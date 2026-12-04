@@ -2,8 +2,8 @@
 //! Xuất engine dưới dạng thư viện chia sẻ C (cdylib).
 //!
 //! Hai API:
-//! - Singleton toàn cục (vnkey_setup/vnkey_process/...) cho dùng đơn giản
-//! - Dạng instance (vnkey_engine_new/vnkey_engine_process/...) cho IME framework
+//! - Singleton toàn cục (p3bt_setup/p3bt_process/...) cho dùng đơn giản
+//! - Dạng instance (p3bt_engine_new/p3bt_engine_process/...) cho IME framework
 
 use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
@@ -33,14 +33,14 @@ where
 
 /// Khởi tạo engine. Gọi một lần khi khởi động.
 #[no_mangle]
-pub extern "C" fn vnkey_setup() {
+pub extern "C" fn p3bt_setup() {
     let mut guard = ENGINE.lock().unwrap();
     *guard = Some(Engine::new());
 }
 
 /// Tắt engine và giải phóng tài nguyên.
 #[no_mangle]
-pub extern "C" fn vnkey_cleanup() {
+pub extern "C" fn p3bt_cleanup() {
     let mut guard = ENGINE.lock().unwrap();
     *guard = None;
 }
@@ -50,7 +50,7 @@ pub extern "C" fn vnkey_cleanup() {
 /// Độ dài thực tế ghi vào `actual_len`.
 /// Trả 1 nếu phím được xử lý, 0 nếu không.
 #[no_mangle]
-pub extern "C" fn vnkey_process(
+pub extern "C" fn p3bt_process(
     key_code: u32,
     out_buf: *mut u8,
     out_len: usize,
@@ -81,7 +81,7 @@ pub extern "C" fn vnkey_process(
 
 /// Xử lý phím backspace. Trả 1 nếu xử lý, 0 nếu không.
 #[no_mangle]
-pub extern "C" fn vnkey_backspace(
+pub extern "C" fn p3bt_backspace(
     out_buf: *mut u8,
     out_len: usize,
     actual_len: *mut usize,
@@ -111,14 +111,14 @@ pub extern "C" fn vnkey_backspace(
 
 /// Đặt lại trạng thái engine.
 #[no_mangle]
-pub extern "C" fn vnkey_reset() {
+pub extern "C" fn p3bt_reset() {
     with_engine(|engine| engine.reset());
 }
 
 /// Đặt kiểu gõ.
 /// 0 = Telex, 1 = SimpleTelex, 2 = VNI, 3 = VIQR, 4 = MsVi
 #[no_mangle]
-pub extern "C" fn vnkey_set_input_method(method: i32) {
+pub extern "C" fn p3bt_set_input_method(method: i32) {
     let im = match method {
         0 => InputMethod::Telex,
         1 => InputMethod::SimpleTelex,
@@ -132,13 +132,13 @@ pub extern "C" fn vnkey_set_input_method(method: i32) {
 
 /// Bật/tắt chế độ tiếng Việt.
 #[no_mangle]
-pub extern "C" fn vnkey_set_viet_mode(enabled: i32) {
+pub extern "C" fn p3bt_set_viet_mode(enabled: i32) {
     with_engine(|engine| engine.set_viet_mode(enabled != 0));
 }
 
 /// Đặt tùy chọn engine.
 #[no_mangle]
-pub extern "C" fn vnkey_set_options(
+pub extern "C" fn p3bt_set_options(
     free_marking: i32,
     modern_style: i32,
     spell_check: i32,
@@ -158,13 +158,13 @@ pub extern "C" fn vnkey_set_options(
 
 /// Kiểm tra đang ở đầu từ
 #[no_mangle]
-pub extern "C" fn vnkey_at_word_beginning() -> i32 {
+pub extern "C" fn p3bt_at_word_beginning() -> i32 {
     with_engine(|engine| if engine.at_word_beginning() { 1 } else { 0 })
 }
 
 /// Thêm macro. Trả 1 nếu thành công, 0 nếu thất bại.
 #[no_mangle]
-pub extern "C" fn vnkey_add_macro(key: *const c_char, value: *const c_char) -> i32 {
+pub extern "C" fn p3bt_add_macro(key: *const c_char, value: *const c_char) -> i32 {
     if key.is_null() || value.is_null() {
         return 0;
     }
@@ -183,7 +183,7 @@ pub extern "C" fn vnkey_add_macro(key: *const c_char, value: *const c_char) -> i
 
 /// Xóa tất cả macro.
 #[no_mangle]
-pub extern "C" fn vnkey_clear_macros() {
+pub extern "C" fn p3bt_clear_macros() {
     with_engine(|engine| engine.macro_table.clear());
 }
 
@@ -191,19 +191,19 @@ pub extern "C" fn vnkey_clear_macros() {
 // Dùng cho IME framework (Fcitx5, IBus) quản lý nhiều ngữ cảnh.
 
 /// Handle engine opaque cho caller C.
-pub type VnKeyEngine = Engine;
+pub type P3btEngine = Engine;
 
-/// Tạo instance engine mới. Caller phải giải phóng bằng vnkey_engine_free.
+/// Tạo instance engine mới. Caller phải giải phóng bằng p3bt_engine_free.
 #[no_mangle]
-pub extern "C" fn vnkey_engine_new() -> *mut VnKeyEngine {
+pub extern "C" fn p3bt_engine_new() -> *mut P3btEngine {
     Box::into_raw(Box::new(Engine::new()))
 }
 
 /// Giải phóng instance engine.
 /// # Safety
-/// `engine` phải là con trỏ hợp lệ từ `vnkey_engine_new`, hoặc null.
+/// `engine` phải là con trỏ hợp lệ từ `p3bt_engine_new`, hoặc null.
 #[no_mangle]
-pub unsafe extern "C" fn vnkey_engine_free(engine: *mut VnKeyEngine) {
+pub unsafe extern "C" fn p3bt_engine_free(engine: *mut P3btEngine) {
     if !engine.is_null() {
         drop(Box::from_raw(engine));
     }
@@ -212,10 +212,10 @@ pub unsafe extern "C" fn vnkey_engine_free(engine: *mut VnKeyEngine) {
 /// Xử lý phím trên instance engine cụ thể.
 /// Trả 1 nếu xử lý, 0 nếu không.
 /// # Safety
-/// `engine` phải là con trỏ hợp lệ từ `vnkey_engine_new`.
+/// `engine` phải là con trỏ hợp lệ từ `p3bt_engine_new`.
 #[no_mangle]
-pub unsafe extern "C" fn vnkey_engine_process(
-    engine: *mut VnKeyEngine,
+pub unsafe extern "C" fn p3bt_engine_process(
+    engine: *mut P3btEngine,
     key_code: u32,
     out_buf: *mut u8,
     out_len: usize,
@@ -246,10 +246,10 @@ pub unsafe extern "C" fn vnkey_engine_process(
 
 /// Xử lý backspace trên instance engine cụ thể.
 /// # Safety
-/// `engine` phải là con trỏ hợp lệ từ `vnkey_engine_new`.
+/// `engine` phải là con trỏ hợp lệ từ `p3bt_engine_new`.
 #[no_mangle]
-pub unsafe extern "C" fn vnkey_engine_backspace(
-    engine: *mut VnKeyEngine,
+pub unsafe extern "C" fn p3bt_engine_backspace(
+    engine: *mut P3btEngine,
     out_buf: *mut u8,
     out_len: usize,
     actual_len: *mut usize,
@@ -279,9 +279,9 @@ pub unsafe extern "C" fn vnkey_engine_backspace(
 
 /// Đặt lại instance engine cụ thể.
 /// # Safety
-/// `engine` phải là con trỏ hợp lệ từ `vnkey_engine_new`.
+/// `engine` phải là con trỏ hợp lệ từ `p3bt_engine_new`.
 #[no_mangle]
-pub unsafe extern "C" fn vnkey_engine_reset(engine: *mut VnKeyEngine) {
+pub unsafe extern "C" fn p3bt_engine_reset(engine: *mut P3btEngine) {
     if !engine.is_null() {
         (*engine).reset();
     }
@@ -290,9 +290,9 @@ pub unsafe extern "C" fn vnkey_engine_reset(engine: *mut VnKeyEngine) {
 /// Soft reset: lưu trạng thái để backspace sau dấu cách có thể khôi phục từ đã gõ.
 /// Gọi khi xử lý phím Space thay vì reset().
 /// # Safety
-/// `engine` phải là con trỏ hợp lệ từ `vnkey_engine_new`.
+/// `engine` phải là con trỏ hợp lệ từ `p3bt_engine_new`.
 #[no_mangle]
-pub unsafe extern "C" fn vnkey_engine_soft_reset(engine: *mut VnKeyEngine) {
+pub unsafe extern "C" fn p3bt_engine_soft_reset(engine: *mut P3btEngine) {
     if !engine.is_null() {
         (*engine).soft_reset();
     }
@@ -303,11 +303,11 @@ pub unsafe extern "C" fn vnkey_engine_soft_reset(engine: *mut VnKeyEngine) {
 /// (vd: "g" nếu từ "giá" bị xoá còn "g").
 /// Trả 1 nếu nạp thành công, 0 nếu thất bại.
 /// # Safety
-/// `engine` phải là con trỏ hợp lệ từ `vnkey_engine_new`.
+/// `engine` phải là con trỏ hợp lệ từ `p3bt_engine_new`.
 /// `text` phải là chuỗi C hợp lệ kết thúc null.
 #[no_mangle]
-pub unsafe extern "C" fn vnkey_engine_feed_context(
-    engine: *mut VnKeyEngine,
+pub unsafe extern "C" fn p3bt_engine_feed_context(
+    engine: *mut P3btEngine,
     text: *const c_char,
 ) -> i32 {
     if engine.is_null() || text.is_null() {
@@ -324,9 +324,9 @@ pub unsafe extern "C" fn vnkey_engine_feed_context(
 /// Đặt kiểu gõ cho instance engine cụ thể.
 /// 0 = Telex, 1 = SimpleTelex, 2 = VNI, 3 = VIQR, 4 = MsVi
 /// # Safety
-/// `engine` phải là con trỏ hợp lệ từ `vnkey_engine_new`.
+/// `engine` phải là con trỏ hợp lệ từ `p3bt_engine_new`.
 #[no_mangle]
-pub unsafe extern "C" fn vnkey_engine_set_input_method(engine: *mut VnKeyEngine, method: i32) {
+pub unsafe extern "C" fn p3bt_engine_set_input_method(engine: *mut P3btEngine, method: i32) {
     if engine.is_null() {
         return;
     }
@@ -343,9 +343,9 @@ pub unsafe extern "C" fn vnkey_engine_set_input_method(engine: *mut VnKeyEngine,
 
 /// Bật/tắt tiếng Việt trên instance engine cụ thể.
 /// # Safety
-/// `engine` phải là con trỏ hợp lệ từ `vnkey_engine_new`.
+/// `engine` phải là con trỏ hợp lệ từ `p3bt_engine_new`.
 #[no_mangle]
-pub unsafe extern "C" fn vnkey_engine_set_viet_mode(engine: *mut VnKeyEngine, enabled: i32) {
+pub unsafe extern "C" fn p3bt_engine_set_viet_mode(engine: *mut P3btEngine, enabled: i32) {
     if !engine.is_null() {
         (*engine).set_viet_mode(enabled != 0);
     }
@@ -353,10 +353,10 @@ pub unsafe extern "C" fn vnkey_engine_set_viet_mode(engine: *mut VnKeyEngine, en
 
 /// Đặt tùy chọn cho instance cụ thể.
 /// # Safety
-/// `engine` phải là con trỏ hợp lệ từ `vnkey_engine_new`.
+/// `engine` phải là con trỏ hợp lệ từ `p3bt_engine_new`.
 #[no_mangle]
-pub unsafe extern "C" fn vnkey_engine_set_options(
-    engine: *mut VnKeyEngine,
+pub unsafe extern "C" fn p3bt_engine_set_options(
+    engine: *mut P3btEngine,
     free_marking: i32,
     modern_style: i32,
     spell_check: i32,
@@ -378,9 +378,9 @@ pub unsafe extern "C" fn vnkey_engine_set_options(
 
 /// Kiểm tra engine đang ở đầu từ.
 /// # Safety
-/// `engine` phải là con trỏ hợp lệ từ `vnkey_engine_new`.
+/// `engine` phải là con trỏ hợp lệ từ `p3bt_engine_new`.
 #[no_mangle]
-pub unsafe extern "C" fn vnkey_engine_at_word_beginning(engine: *mut VnKeyEngine) -> i32 {
+pub unsafe extern "C" fn p3bt_engine_at_word_beginning(engine: *mut P3btEngine) -> i32 {
     if engine.is_null() {
         return 1;
     }
@@ -389,10 +389,10 @@ pub unsafe extern "C" fn vnkey_engine_at_word_beginning(engine: *mut VnKeyEngine
 
 /// Thêm macro vào instance engine. Trả 1 nếu thành công.
 /// # Safety
-/// `engine` phải là con trỏ hợp lệ từ `vnkey_engine_new`.
+/// `engine` phải là con trỏ hợp lệ từ `p3bt_engine_new`.
 #[no_mangle]
-pub unsafe extern "C" fn vnkey_engine_add_macro(
-    engine: *mut VnKeyEngine,
+pub unsafe extern "C" fn p3bt_engine_add_macro(
+    engine: *mut P3btEngine,
     key: *const c_char,
     value: *const c_char,
 ) -> i32 {
@@ -412,10 +412,10 @@ pub unsafe extern "C" fn vnkey_engine_add_macro(
 
 /// Xóa macro theo key. Trả 1 nếu tìm và xóa thành công.
 /// # Safety
-/// `engine` phải là con trỏ hợp lệ từ `vnkey_engine_new`.
+/// `engine` phải là con trỏ hợp lệ từ `p3bt_engine_new`.
 #[no_mangle]
-pub unsafe extern "C" fn vnkey_engine_remove_macro(
-    engine: *mut VnKeyEngine,
+pub unsafe extern "C" fn p3bt_engine_remove_macro(
+    engine: *mut P3btEngine,
     key: *const c_char,
 ) -> i32 {
     if engine.is_null() || key.is_null() {
@@ -430,9 +430,9 @@ pub unsafe extern "C" fn vnkey_engine_remove_macro(
 
 /// Xóa tất cả macro trên instance.
 /// # Safety
-/// `engine` phải là con trỏ hợp lệ từ `vnkey_engine_new`.
+/// `engine` phải là con trỏ hợp lệ từ `p3bt_engine_new`.
 #[no_mangle]
-pub unsafe extern "C" fn vnkey_engine_clear_macros(engine: *mut VnKeyEngine) {
+pub unsafe extern "C" fn p3bt_engine_clear_macros(engine: *mut P3btEngine) {
     if !engine.is_null() {
         (*engine).macro_table.clear();
     }
@@ -440,10 +440,10 @@ pub unsafe extern "C" fn vnkey_engine_clear_macros(engine: *mut VnKeyEngine) {
 
 /// Tải macro từ văn bản tab-separated vào instance.
 /// # Safety
-/// `engine` phải là con trỏ hợp lệ từ `vnkey_engine_new`.
+/// `engine` phải là con trỏ hợp lệ từ `p3bt_engine_new`.
 #[no_mangle]
-pub unsafe extern "C" fn vnkey_engine_load_macros(
-    engine: *mut VnKeyEngine,
+pub unsafe extern "C" fn p3bt_engine_load_macros(
+    engine: *mut P3btEngine,
     text: *const c_char,
 ) {
     if engine.is_null() || text.is_null() {
@@ -454,12 +454,12 @@ pub unsafe extern "C" fn vnkey_engine_load_macros(
     }
 }
 
-/// Xuất tất cả macro thành chuỗi tab-separated. Caller phải gọi vnkey_engine_free_string.
+/// Xuất tất cả macro thành chuỗi tab-separated. Caller phải gọi p3bt_engine_free_string.
 /// # Safety
-/// `engine` phải là con trỏ hợp lệ từ `vnkey_engine_new`.
+/// `engine` phải là con trỏ hợp lệ từ `p3bt_engine_new`.
 #[no_mangle]
-pub unsafe extern "C" fn vnkey_engine_save_macros(
-    engine: *mut VnKeyEngine,
+pub unsafe extern "C" fn p3bt_engine_save_macros(
+    engine: *mut P3btEngine,
 ) -> *mut c_char {
     if engine.is_null() {
         return std::ptr::null_mut();
@@ -471,11 +471,11 @@ pub unsafe extern "C" fn vnkey_engine_save_macros(
     }
 }
 
-/// Giải phóng chuỗi trả về từ vnkey_engine_save_macros.
+/// Giải phóng chuỗi trả về từ p3bt_engine_save_macros.
 /// # Safety
-/// `s` phải là con trỏ từ vnkey_engine_save_macros, hoặc null.
+/// `s` phải là con trỏ từ p3bt_engine_save_macros, hoặc null.
 #[no_mangle]
-pub unsafe extern "C" fn vnkey_engine_free_string(s: *mut c_char) {
+pub unsafe extern "C" fn p3bt_engine_free_string(s: *mut c_char) {
     if !s.is_null() {
         drop(CString::from_raw(s));
     }
@@ -513,7 +513,7 @@ fn charset_from_id(id: i32) -> Option<Charset> {
 /// # Safety
 /// Tất cả tham số con trỏ phải hợp lệ.
 #[no_mangle]
-pub unsafe extern "C" fn vnkey_charset_from_utf8(
+pub unsafe extern "C" fn p3bt_charset_from_utf8(
     input: *const u8,
     input_len: usize,
     charset_id: i32,
@@ -555,7 +555,7 @@ pub unsafe extern "C" fn vnkey_charset_from_utf8(
 /// # Safety
 /// Tất cả tham số con trỏ phải hợp lệ.
 #[no_mangle]
-pub unsafe extern "C" fn vnkey_charset_to_utf8(
+pub unsafe extern "C" fn p3bt_charset_to_utf8(
     input: *const u8,
     input_len: usize,
     charset_id: i32,
@@ -590,7 +590,7 @@ pub unsafe extern "C" fn vnkey_charset_to_utf8(
 /// # Safety
 /// `json` phải là chuỗi C hợp lệ kết thúc null.
 #[no_mangle]
-pub unsafe extern "C" fn vnkey_app_charset_from_json(json: *const c_char) {
+pub unsafe extern "C" fn p3bt_app_charset_from_json(json: *const c_char) {
     if json.is_null() { return; }
     let c_str = CStr::from_ptr(json);
     if let Ok(s) = c_str.to_str() {
@@ -599,9 +599,9 @@ pub unsafe extern "C" fn vnkey_app_charset_from_json(json: *const c_char) {
 }
 
 /// Xuất cấu hình app_charset ra chuỗi JSON.
-/// Trả chuỗi malloc, caller phải giải phóng bằng vnkey_app_charset_free_string.
+/// Trả chuỗi malloc, caller phải giải phóng bằng p3bt_app_charset_free_string.
 #[no_mangle]
-pub extern "C" fn vnkey_app_charset_to_json() -> *mut c_char {
+pub extern "C" fn p3bt_app_charset_to_json() -> *mut c_char {
     let json = crate::app_charset::to_json();
     match std::ffi::CString::new(json) {
         Ok(cs) => cs.into_raw(),
@@ -609,11 +609,11 @@ pub extern "C" fn vnkey_app_charset_to_json() -> *mut c_char {
     }
 }
 
-/// Giải phóng chuỗi trả về từ vnkey_app_charset_to_json.
+/// Giải phóng chuỗi trả về từ p3bt_app_charset_to_json.
 /// # Safety
-/// `s` phải là con trỏ từ vnkey_app_charset_to_json, hoặc null.
+/// `s` phải là con trỏ từ p3bt_app_charset_to_json, hoặc null.
 #[no_mangle]
-pub unsafe extern "C" fn vnkey_app_charset_free_string(s: *mut c_char) {
+pub unsafe extern "C" fn p3bt_app_charset_free_string(s: *mut c_char) {
     if !s.is_null() {
         drop(std::ffi::CString::from_raw(s));
     }
@@ -624,7 +624,7 @@ pub unsafe extern "C" fn vnkey_app_charset_free_string(s: *mut c_char) {
 /// # Safety
 /// `exe_name` phải là chuỗi C hợp lệ kết thúc null, hoặc null.
 #[no_mangle]
-pub unsafe extern "C" fn vnkey_app_charset_update(exe_name: *const c_char) {
+pub unsafe extern "C" fn p3bt_app_charset_update(exe_name: *const c_char) {
     let name = if exe_name.is_null() {
         None
     } else {
@@ -636,6 +636,6 @@ pub unsafe extern "C" fn vnkey_app_charset_update(exe_name: *const c_char) {
 /// Lấy charset override cho app hiện tại.
 /// Trả charset_id nếu có override, -1 nếu dùng mặc định.
 #[no_mangle]
-pub extern "C" fn vnkey_app_charset_get_current() -> i32 {
+pub extern "C" fn p3bt_app_charset_get_current() -> i32 {
     crate::app_charset::get_current_app_charset().unwrap_or(-1)
 }

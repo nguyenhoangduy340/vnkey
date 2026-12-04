@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests {
-    use vnkey_engine::engine::Engine;
-    use vnkey_engine::input::InputMethod;
+    use phong_3_bao_tap_engine::engine::Engine;
+    use phong_3_bao_tap_engine::input::InputMethod;
 
     /// Helper: feed a string of ASCII keys and return the UTF-8 output
     fn type_word(engine: &mut Engine, keys: &str) -> String {
@@ -293,7 +293,7 @@ mod tests {
 
     #[test]
     fn test_macro_table() {
-        use vnkey_engine::macro_table::MacroTable;
+        use phong_3_bao_tap_engine::macro_table::MacroTable;
 
         let mut table = MacroTable::new();
         table.add("btstrp", "bootstrap");
@@ -307,7 +307,7 @@ mod tests {
 
     #[test]
     fn test_macro_load_from_text() {
-        use vnkey_engine::macro_table::MacroTable;
+        use phong_3_bao_tap_engine::macro_table::MacroTable;
 
         let mut table = MacroTable::new();
         table.load_from_text("# comment\nhello\tworld\nfoo\tbar\n");
@@ -318,7 +318,7 @@ mod tests {
 
     #[test]
     fn test_macro_capacity_2048_and_update_at_cap() {
-        use vnkey_engine::macro_table::{MacroTable, MAX_MACRO_ENTRIES};
+        use phong_3_bao_tap_engine::macro_table::{MacroTable, MAX_MACRO_ENTRIES};
 
         assert_eq!(MAX_MACRO_ENTRIES, 2048);
         let mut table = MacroTable::new();
@@ -339,7 +339,7 @@ mod tests {
 
     #[test]
     fn test_macro_evkey_import_export_and_encodings() {
-        use vnkey_engine::macro_table::{decode_evkey_bytes, MacroTable};
+        use phong_3_bao_tap_engine::macro_table::{decode_evkey_bytes, MacroTable};
 
         let sample = "\u{FEFF} <<Đây là dòng làm dấu Unicode, không được sửa hoặc xoá dòng này>> \r\n\
                       1m||một mình\r\n\
@@ -419,7 +419,7 @@ mod tests {
 
     #[test]
     fn test_vnlexi_tone_functions() {
-        use vnkey_engine::vnlexi::{VnLexiName, std_vn_no_tone, get_tone};
+        use phong_3_bao_tap_engine::vnlexi::{VnLexiName, std_vn_no_tone, get_tone};
 
         assert_eq!(std_vn_no_tone(VnLexiName::a1), VnLexiName::a);
         assert_eq!(std_vn_no_tone(VnLexiName::ar3), VnLexiName::ar);
@@ -430,7 +430,7 @@ mod tests {
 
     #[test]
     fn test_vnlexi_case() {
-        use vnkey_engine::vnlexi::VnLexiName;
+        use phong_3_bao_tap_engine::vnlexi::VnLexiName;
 
         assert_eq!(VnLexiName::a.to_upper(), VnLexiName::A);
         assert_eq!(VnLexiName::A.to_lower(), VnLexiName::a);
@@ -449,7 +449,7 @@ mod tests {
 
     // ==================== Charset Conversion Tests ====================
 
-    use vnkey_engine::charset::{self, Charset};
+    use phong_3_bao_tap_engine::charset::{self, Charset};
 
     #[test]
     fn test_charset_from_name() {
