@@ -180,5 +180,5 @@ fn handle_ipc(body: &str, proxy: tao::event_loop::EventLoopProxy<UiEvent>) {
 
 fn run_app_charset() {
     let html = build_html();
-    webview::run_webview("Bảng mã theo ứng dụng – VnKey", 460.0, 480.0, &html, handle_ipc);
+    webview::run_webview("Bảng mã theo ứng dụng – Phong 3 Bão Táp", 460.0, 480.0, &html, handle_ipc);
 }

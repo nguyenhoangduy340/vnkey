@@ -300,5 +300,5 @@ fn handle_ipc(body: &str, proxy: tao::event_loop::EventLoopProxy<UiEvent>) {
 
 fn run_converter() {
     let html = build_html();
-    webview::run_webview("Chuyển mã – VnKey", 500.0, 440.0, &html, handle_ipc);
+    webview::run_webview("Chuyển mã – Phong 3 Bão Táp", 500.0, 440.0, &html, handle_ipc);
 }

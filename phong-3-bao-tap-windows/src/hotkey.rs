@@ -124,7 +124,7 @@ pub fn unregister_hotkeys(hwnd: HWND) {
 
 fn reregister_hotkeys() {
     unsafe {
-        match FindWindowW(w!("VnKeyHiddenWindow"), w!("VnKey")) {
+        match FindWindowW(w!("Phong3BaoTapHiddenWindow"), w!("Phong 3 Bão Táp")) {
             Ok(mw) => { let _ = PostMessageW(mw, crate::WM_P3BT_REREGISTER_HOTKEYS, WPARAM(0), LPARAM(0)); }
             Err(e) => { eprintln!("[hotkey] FindWindowW FAILED: {e}"); }
         }
@@ -478,5 +478,5 @@ fn handle_ipc(body: &str, proxy: tao::event_loop::EventLoopProxy<UiEvent>) {
 
 fn run_hotkey() {
     let html = build_html();
-    webview::run_webview("Gán phím – VnKey", 480.0, 480.0, &html, handle_ipc);
+    webview::run_webview("Gán phím – Phong 3 Bão Táp", 480.0, 480.0, &html, handle_ipc);
 }

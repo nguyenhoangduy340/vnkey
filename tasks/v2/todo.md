@@ -55,11 +55,11 @@ Deferred V3 spec: [tasks/v3/SPEC.md](../v3/SPEC.md)
 ### Task 4: Rebrand Secondary Dialogs (`blacklist.rs`, `converter.rs`, `hotkey.rs`, `app_charset.rs`)
 **Description:** Update remaining window titles (`– Phong 3 Bão Táp`), hidden-window lookup in `hotkey.rs` (`Phong3BaoTapHiddenWindow`, `Phong 3 Bão Táp`), and comments/labels across `blacklist.rs`, `converter.rs`, `hotkey.rs`, and `app_charset.rs`.
 **Acceptance criteria:**
-- [ ] All WebView2 window titles and `FindWindowW` lookups in `blacklist.rs`, `converter.rs`, `hotkey.rs`, and `app_charset.rs` use `"Phong 3 Bão Táp"` / `Phong3BaoTapHiddenWindow`.
-- [ ] Zero `VnKey` / `vnkey` strings remain anywhere in `phong-3-bao-tap-windows/src/`.
+- [x] All WebView2 window titles and `FindWindowW` lookups in `blacklist.rs`, `converter.rs`, `hotkey.rs`, and `app_charset.rs` use `"Phong 3 Bão Táp"` / `Phong3BaoTapHiddenWindow`.
+- [x] Zero `VnKey` / `vnkey` strings remain anywhere in `phong-3-bao-tap-windows/src/`.
 **Verification:**
-- [ ] Tests pass: `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml`
-- [ ] Grep check returns 0 matches for `vnkey` (case-insensitive) in `phong-3-bao-tap-engine/src/` and `phong-3-bao-tap-windows/src/`.
+- [x] Tests pass: `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml`
+- [x] Grep check returns 0 matches for `vnkey` (case-insensitive) in `phong-3-bao-tap-engine/src/` and `phong-3-bao-tap-windows/src/`.
 **Dependencies:** Task 2
 **Files likely touched:**
 - `phong-3-bao-tap-windows/src/blacklist.rs`

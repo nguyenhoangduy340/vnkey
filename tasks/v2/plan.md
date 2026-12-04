@@ -52,7 +52,7 @@ Detailed acceptance criteria, verification commands, and file lists live in [tod
 - [x] Task 1: Rename `vnkey-engine/` → `phong-3-bao-tap-engine/` and rebrand crate, lib, FFI (`p3bt_*`), examples, and tests
 - [x] Task 2: Rename `vnkey-windows/` → `phong-3-bao-tap-windows/`, `vnkey.manifest` → `phong-3-bao-tap.manifest`, and rebrand core OS/runtime identifiers
 - [x] Task 3: Rebrand tray, info, and Config/Macro UI titles & remove upstream URLs (`tray.rs`, `info.rs`, `gui.rs`)
-- [ ] Task 4: Rebrand secondary WebView2 dialogs (`blacklist.rs`, `converter.rs`, `hotkey.rs`, `app_charset.rs`)
+- [x] Task 4: Rebrand secondary WebView2 dialogs (`blacklist.rs`, `converter.rs`, `hotkey.rs`, `app_charset.rs`)
 - [ ] Task 5: Update CI workflow, `README.md`, `CHANGELOG.md`, GitHub templates/community docs, and `tests/firefox_test.py`
 
 ### Checkpoint 1: After Batch 1 (Tasks 1–5)

@@ -196,5 +196,5 @@ fn handle_ipc(body: &str, proxy: tao::event_loop::EventLoopProxy<UiEvent>) {
 
 fn run_blacklist() {
     let html = build_html();
-    webview::run_webview("Loại trừ ứng dụng – VnKey", 420.0, 440.0, &html, handle_ipc);
+    webview::run_webview("Loại trừ ứng dụng – Phong 3 Bão Táp", 420.0, 440.0, &html, handle_ipc);
 }
