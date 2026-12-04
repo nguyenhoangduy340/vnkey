@@ -1,6 +1,6 @@
 //! Icon khay hệ thống và menu ngữ cảnh
 
-use crate::{ENGINE, WM_VNKEY_TRAY};
+use crate::{ENGINE, WM_P3BT_TRAY};
 
 use windows::core::*;
 use windows::Win32::Foundation::*;
@@ -62,7 +62,7 @@ pub fn create_tray_icon(hwnd: HWND, viet_mode: bool) {
         hWnd: hwnd,
         uID: 1,
         uFlags: NIF_MESSAGE | NIF_TIP | NIF_ICON,
-        uCallbackMessage: WM_VNKEY_TRAY,
+        uCallbackMessage: WM_P3BT_TRAY,
         szTip: tip,
         ..Default::default()
     };

@@ -25,12 +25,12 @@ Deferred V3 spec: [tasks/v3/SPEC.md](../v3/SPEC.md)
 ### Task 2: Rename Windows Crate, Manifest & Rebrand Core Runtime (`vnkey-windows/` → `phong-3-bao-tap-windows/`)
 **Description:** Rename `vnkey-windows/` → `phong-3-bao-tap-windows/` and `vnkey.manifest` → `phong-3-bao-tap.manifest` (updating `resources.rc`, `Cargo.toml` `package = "phong-3-bao-tap-windows"`, `[[bin]] name = "phong-3-bao-tap"`, `description`, and `Cargo.lock`). Update crate imports to `phong_3_bao_tap_engine` and rebrand core OS/runtime identifiers across `main.rs`, `config.rs`, `debug_log.rs`, `osd.rs`, `send.rs`, and `hook.rs` (`Global\Phong3BaoTapInputMethod`, `Phong3BaoTapHiddenWindow`, `Phong3BaoTapOSD`, `WM_P3BT_*`, `P3BT_INJECTED_TAG`, `%APPDATA%\phong-3-bao-tap`, `.unwrap_or("phong-3-bao-tap")`, `"p3bt-config-test-{}-{}"`, `phong_3_bao_tap_debug` / `phong_3_bao_tap_debug.log`, `"phong-3-bao-tap.exe"`).
 **Acceptance criteria:**
-- [ ] `phong-3-bao-tap-windows/` and `phong-3-bao-tap.manifest` (`name="phong-3-bao-tap"`, `version="1.0.3.0"`, `level="asInvoker"`) exist and `vnkey-windows/` is removed.
-- [ ] Release build produces `phong-3-bao-tap-windows\target\release\phong-3-bao-tap.exe` and `Cargo.lock` is updated.
-- [ ] All core OS/runtime identifiers (`Global\Phong3BaoTapInputMethod`, `Phong3BaoTapHiddenWindow`, `Phong3BaoTapOSD`, `%APPDATA%\phong-3-bao-tap`, `phong_3_bao_tap_debug` / `phong_3_bao_tap_debug.log`, `"phong-3-bao-tap.exe"`, `WM_P3BT_*`, `P3BT_INJECTED_TAG`) are updated and tests pass.
+- [x] `phong-3-bao-tap-windows/` and `phong-3-bao-tap.manifest` (`name="phong-3-bao-tap"`, `version="1.0.3.0"`, `level="asInvoker"`) exist and `vnkey-windows/` is removed.
+- [x] Release build produces `phong-3-bao-tap-windows\target\release\phong-3-bao-tap.exe` and `Cargo.lock` is updated.
+- [x] All core OS/runtime identifiers (`Global\Phong3BaoTapInputMethod`, `Phong3BaoTapHiddenWindow`, `Phong3BaoTapOSD`, `%APPDATA%\phong-3-bao-tap`, `phong_3_bao_tap_debug` / `phong_3_bao_tap_debug.log`, `"phong-3-bao-tap.exe"`, `WM_P3BT_*`, `P3BT_INJECTED_TAG`) are updated and tests pass.
 **Verification:**
-- [ ] Tests pass: `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml`
-- [ ] Build succeeds: `cargo check --manifest-path phong-3-bao-tap-windows\Cargo.toml --features debug_hook`
+- [x] Tests pass: `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml`
+- [x] Build succeeds: `cargo check --manifest-path phong-3-bao-tap-windows\Cargo.toml --features debug_hook`
 **Dependencies:** Task 1
 **Files likely touched:**
 - `vnkey-windows/` → `phong-3-bao-tap-windows/` (`Cargo.toml`, `Cargo.lock`, `phong-3-bao-tap.manifest`, `resources.rc`, `src/main.rs`, `src/config.rs`, `src/debug_log.rs`, `src/osd.rs`, `src/send.rs`, `src/hook.rs`, plus mechanical `vnkey_engine` → `phong_3_bao_tap_engine` `use` updates in `converter.rs`/`app_charset.rs`/`gui.rs` so crate compiles)

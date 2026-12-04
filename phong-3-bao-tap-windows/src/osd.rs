@@ -10,7 +10,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 const OSD_TIMER_ID: usize = 1;
 const OSD_DURATION_MS: u32 = 1500;
-const OSD_CLASS: PCWSTR = w!("VnKeyOSD");
+const OSD_CLASS: PCWSTR = w!("Phong3BaoTapOSD");
 
 /// HWND của OSD đang hiển thị (0 = không có)
 static CURRENT_OSD: AtomicIsize = AtomicIsize::new(0);

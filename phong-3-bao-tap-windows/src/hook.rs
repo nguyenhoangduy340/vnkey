@@ -1,10 +1,10 @@
 //! Hook bàn phím cấp thấp để chặn phím toàn cục
 
-use crate::{ENGINE, WM_VNKEY_UPDATE_ICON, VNKEY_INJECTED_TAG};
+use crate::{ENGINE, WM_P3BT_UPDATE_ICON, P3BT_INJECTED_TAG};
 
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, AtomicU64, Ordering};
 use std::time::Instant;
-use vnkey_engine::charset::Charset;
+use phong_3_bao_tap_engine::charset::Charset;
 use windows::Win32::Foundation::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -162,7 +162,7 @@ unsafe extern "system" fn ll_keyboard_proc(
     // Bỏ qua phím inject của chính mình.
     // Kiểm tra cả dwExtraInfo tag VÀ cờ SENDING để tương thích VMware/RDP/VNC
     // (một số lớp ảo hóa không giữ nguyên dwExtraInfo).
-    if kb.dwExtraInfo == VNKEY_INJECTED_TAG || crate::send::is_sending() {
+    if kb.dwExtraInfo == P3BT_INJECTED_TAG || crate::send::is_sending() {
         crate::dlog_hook_event!(kb.vkCode, kb.scanCode, kb.flags.0, kb.dwExtraInfo, kb.time,
             "SKIP_OWN wparam=0x{:X}", wparam.0);
         return call_next(code, wparam, lparam);
@@ -201,7 +201,7 @@ unsafe extern "system" fn ll_keyboard_proc(
                         drop(guard);
                         JUST_TOGGLED.store(true, Ordering::Relaxed);
                         let tid = MAIN_THREAD_ID.load(Ordering::Relaxed);
-                        let _ = PostThreadMessageW(tid, WM_VNKEY_UPDATE_ICON, WPARAM(vm as usize), LPARAM(0));
+                        let _ = PostThreadMessageW(tid, WM_P3BT_UPDATE_ICON, WPARAM(vm as usize), LPARAM(0));
                         crate::config::save();
                         crate::osd::show(if vm { "Tiếng Việt" } else { "English" });
                     }
@@ -270,7 +270,7 @@ unsafe extern "system" fn ll_keyboard_proc(
         }
     }
 
-    // VnKey's own windows: hook pass-through, Vietnamese xử lý qua JS+IPC.
+    // Phong 3 Bao Tap's own windows: hook pass-through, Vietnamese xử lý qua JS+IPC.
     // Vẫn cho Ctrl+Shift toggle hoạt động (xử lý ở keyup handler bên trên).
     if crate::send::is_self() {
         crate::dlog!("  SELF_PASSTHROUGH");
@@ -320,7 +320,7 @@ unsafe extern "system" fn ll_keyboard_proc(
                             drop(guard);
                             JUST_TOGGLED.store(true, Ordering::Relaxed);
                             let tid = MAIN_THREAD_ID.load(Ordering::Relaxed);
-                            let _ = PostThreadMessageW(tid, WM_VNKEY_UPDATE_ICON, WPARAM(vm as usize), LPARAM(0));
+                            let _ = PostThreadMessageW(tid, WM_P3BT_UPDATE_ICON, WPARAM(vm as usize), LPARAM(0));
                             crate::config::save();
                             crate::osd::show(if vm { "Tiếng Việt" } else { "English" });
                         }
@@ -638,7 +638,7 @@ fn convert_output(utf8_text: &str, charset_id: i32) -> (String, Option<Vec<u8>>)
     }
 
     // Chuyển sang bảng mã đích
-    match vnkey_engine::charset::from_utf8(utf8_text, charset) {
+    match phong_3_bao_tap_engine::charset::from_utf8(utf8_text, charset) {
         Ok(bytes) => (String::new(), Some(bytes)),
         Err(_) => (utf8_text.to_string(), None),
     }

@@ -1,4 +1,4 @@
-//! Lưu/tải cấu hình vào `%APPDATA%\VnKey\config.json` và gõ tắt vào `macros.txt`.
+//! Lưu/tải cấu hình vào `%APPDATA%\phong-3-bao-tap\config.json` và gõ tắt vào `macros.txt`.
 
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File};
@@ -6,7 +6,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
-use vnkey_engine::macro_table::{decode_evkey_bytes, MacroTable};
+use phong_3_bao_tap_engine::macro_table::{decode_evkey_bytes, MacroTable};
 
 /// Bảo vệ debounce: khi đã lên lịch lưu, bỏ qua các lần trùng.
 static SAVE_PENDING: Mutex<bool> = Mutex::new(false);
@@ -86,7 +86,7 @@ impl Default for ConfigFile {
 }
 
 fn config_dir() -> Option<PathBuf> {
-    std::env::var_os("APPDATA").map(|d| PathBuf::from(d).join("VnKey"))
+    std::env::var_os("APPDATA").map(|d| PathBuf::from(d).join("phong-3-bao-tap"))
 }
 
 /// Ghi tệp an toàn (tệp tạm trong cùng thư mục -> sync_all -> rename).
@@ -99,7 +99,7 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let fname = path
         .file_name()
         .and_then(|n| n.to_str())
-        .unwrap_or("vnkey");
+        .unwrap_or("phong-3-bao-tap");
     let seq = ATOMIC_SEQ.fetch_add(1, Ordering::Relaxed);
     let tmp_path = path.with_file_name(format!(".{fname}.{}.{}.tmp", std::process::id(), seq));
 
@@ -183,7 +183,7 @@ pub fn load_from_dir(dir: &Path) {
         }
     }
 
-    // Tải bảng gõ tắt từ `%APPDATA%\VnKey\macros.txt`
+    // Tải bảng gõ tắt từ `%APPDATA%\phong-3-bao-tap\macros.txt`
     let macros_path = dir.join("macros.txt");
     if let Ok(bytes) = fs::read(&macros_path) {
         if let Ok(text) = decode_evkey_bytes(&bytes) {
@@ -386,7 +386,7 @@ pub fn save_to_dir(dir: &Path) {
     }
 }
 
-/// Lưu bảng gõ tắt hiện tại vào `%APPDATA%\VnKey\macros.txt` theo định dạng EVKey (atomic).
+/// Lưu bảng gõ tắt hiện tại vào `%APPDATA%\phong-3-bao-tap\macros.txt` theo định dạng EVKey (atomic).
 pub fn save_macros() -> Result<(), String> {
     let dir = config_dir().ok_or_else(|| "Không xác định được thư mục APPDATA".to_string())?;
     save_macros_to_dir(&dir)
@@ -448,7 +448,7 @@ mod tests {
         }
         let seq = TEST_SEQ.fetch_add(1, Ordering::Relaxed);
         let dir = std::env::temp_dir().join(format!(
-            "vnkey-config-test-{}-{}",
+            "p3bt-config-test-{}-{}",
             std::process::id(),
             seq
         ));

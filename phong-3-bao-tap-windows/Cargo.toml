@@ -1,19 +1,19 @@
 [package]
-name = "vnkey-windows"
+name = "phong-3-bao-tap-windows"
 version = "1.0.3"
 edition = "2021"
-description = "VnKey Vietnamese Input Method for Windows"
+description = "Phong 3 Bao Tap Vietnamese Input Method for Windows"
 license = "GPL-3.0-or-later"
 
 [features]
 debug_hook = []
 
 [[bin]]
-name = "vnkey"
+name = "phong-3-bao-tap"
 path = "src/main.rs"
 
 [dependencies]
-vnkey_engine = { package = "phong-3-bao-tap-engine", path = "../phong-3-bao-tap-engine" }
+phong-3-bao-tap-engine = { path = "../phong-3-bao-tap-engine" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tao = { version = "0.35.0", features = ["rwh_06"] }

@@ -243,7 +243,7 @@ struct MacroRow<'a> {
     value: &'a str,
 }
 
-fn encode_macros_json(table: &vnkey_engine::macro_table::MacroTable) -> String {
+fn encode_macros_json(table: &phong_3_bao_tap_engine::macro_table::MacroTable) -> String {
     let rows: Vec<MacroRow<'_>> = table
         .iter()
         .map(|(key, value)| MacroRow { key, value })
@@ -254,7 +254,7 @@ fn encode_macros_json(table: &vnkey_engine::macro_table::MacroTable) -> String {
 }
 
 fn apply_macro_add(
-    table: &mut vnkey_engine::macro_table::MacroTable,
+    table: &mut phong_3_bao_tap_engine::macro_table::MacroTable,
     key: &str,
     value: &str,
 ) -> Result<(String, String), String> {
@@ -263,7 +263,7 @@ fn apply_macro_add(
         .map_err(|e| e.to_string())?;
     Ok((
         key.trim().to_string(),
-        vnkey_engine::macro_table::normalize_macro_value(value.trim()),
+        phong_3_bao_tap_engine::macro_table::normalize_macro_value(value.trim()),
     ))
 }
 
@@ -271,13 +271,13 @@ fn prepare_evkey_import(
     bytes: &[u8],
 ) -> Result<
     (
-        vnkey_engine::macro_table::MacroTable,
-        vnkey_engine::macro_table::EvkeyImportStats,
+        phong_3_bao_tap_engine::macro_table::MacroTable,
+        phong_3_bao_tap_engine::macro_table::EvkeyImportStats,
     ),
     String,
 > {
-    let text = vnkey_engine::macro_table::decode_evkey_bytes(bytes)?;
-    let mut table = vnkey_engine::macro_table::MacroTable::new();
+    let text = phong_3_bao_tap_engine::macro_table::decode_evkey_bytes(bytes)?;
+    let mut table = phong_3_bao_tap_engine::macro_table::MacroTable::new();
     let stats = table.load_from_evkey(&text);
     if stats.imported == 0 || table.is_empty() {
         return Err(format!(
@@ -288,7 +288,7 @@ fn prepare_evkey_import(
     Ok((table, stats))
 }
 
-fn format_import_summary(stats: &vnkey_engine::macro_table::EvkeyImportStats) -> String {
+fn format_import_summary(stats: &phong_3_bao_tap_engine::macro_table::EvkeyImportStats) -> String {
     format!(
         "đã nhập: {}, trùng ghi đè: {}, sai định dạng: {}, khóa không hợp lệ: {}, vượt 2048: {}, khóa >256B: {}",
         stats.imported,
@@ -731,7 +731,7 @@ fn handle_macro_export(proxy: tao::event_loop::EventLoopProxy<UiEvent>, owner_hw
 }
 
 fn find_macro_entry(
-    table: &vnkey_engine::macro_table::MacroTable,
+    table: &phong_3_bao_tap_engine::macro_table::MacroTable,
     key: &str,
 ) -> Option<(String, String)> {
     let target_lower = key.trim().to_lowercase();
@@ -742,7 +742,7 @@ fn find_macro_entry(
 }
 
 fn rollback_macro_entry(
-    table: &mut vnkey_engine::macro_table::MacroTable,
+    table: &mut phong_3_bao_tap_engine::macro_table::MacroTable,
     prev_entry: Option<(String, String)>,
     added_key: Option<&str>,
 ) {
@@ -900,7 +900,7 @@ fn handle_macro_ipc(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vnkey_engine::macro_table::MacroTable;
+    use phong_3_bao_tap_engine::macro_table::MacroTable;
 
     #[test]
     fn test_macro_html_has_search_pagination_hints_and_import_export() {

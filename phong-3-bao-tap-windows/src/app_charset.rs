@@ -1,22 +1,22 @@
 //! Bảng mã theo ứng dụng — GUI webview + foreground detection.
-//! Logic portable nằm trong vnkey_engine::app_charset.
+//! Logic portable nằm trong phong_3_bao_tap_engine::app_charset.
 
 use crate::webview::{self, UiEvent};
 use std::sync::atomic::Ordering;
 
 // Re-export từ engine để các module khác không cần đổi import path
-pub use vnkey_engine::app_charset::{
+pub use phong_3_bao_tap_engine::app_charset::{
     get_current_app_charset, to_json, from_json,
     APP_CHARSETS, CS_NAMES, cs_name,
 };
 
-use vnkey_engine::app_charset::CS_IDS;
+use phong_3_bao_tap_engine::app_charset::CS_IDS;
 
 /// Cập nhật charset override khi chuyển app (gọi từ hook khi foreground thay đổi).
 pub fn update_app_charset() {
     let exe = crate::blacklist::get_foreground_exe_cached()
         .map(|e| e.to_ascii_lowercase());
-    vnkey_engine::app_charset::update_app_charset_for(exe.as_deref());
+    phong_3_bao_tap_engine::app_charset::update_app_charset_for(exe.as_deref());
 }
 
 // ── Cửa sổ WebView ─────────────────────────────────────────────────────

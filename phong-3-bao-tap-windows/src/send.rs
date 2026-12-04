@@ -3,9 +3,9 @@
 //! Mặc định dùng Shift+Left để chọn và thay thế ký tự (tránh Chrome autocomplete
 //! nuốt VK_BACK). Fallback về VK_BACK cho các app không hỗ trợ Shift+Left (WPS Office, v.v.).
 //! Console apps dùng WriteConsoleInputW cho ký tự Unicode (KEYEVENTF_UNICODE bị PSReadLine bỏ qua).
-//! Tất cả sự kiện được đánh dấu VNKEY_INJECTED_TAG để hook bỏ qua.
+//! Tất cả sự kiện được đánh dấu P3BT_INJECTED_TAG để hook bỏ qua.
 
-use crate::{PENDING_OUTPUT, VNKEY_INJECTED_TAG};
+use crate::{PENDING_OUTPUT, P3BT_INJECTED_TAG};
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
@@ -25,7 +25,7 @@ static IS_CONSOLE: AtomicBool = AtomicBool::new(false);
 /// → gõ password login OS trong VM không được, phím bị nuốt.
 static IS_VM: AtomicBool = AtomicBool::new(false);
 
-/// Foreground là chính VnKey (WebView2 dialog). Hook pass-through hoàn toàn,
+/// Foreground là chính Phong 3 Bão Táp (WebView2 dialog). Hook pass-through hoàn toàn,
 /// Vietnamese input được xử lý qua JavaScript + IPC bên trong WebView2.
 static IS_SELF: AtomicBool = AtomicBool::new(false);
 
@@ -36,7 +36,7 @@ static IS_SELF: AtomicBool = AtomicBool::new(false);
 /// (Kỹ thuật từ OpenKey: vFixRecommendBrowser)
 static FIX_RECOMMEND: AtomicBool = AtomicBool::new(false);
 
-/// Cờ đánh dấu VnKey đang inject phím qua SendInput.
+/// Cờ đánh dấu Phong 3 Bão Táp đang inject phím qua SendInput.
 /// Hook kiểm tra cờ này ngoài dwExtraInfo để nhận diện phím của chính mình,
 /// phòng trường hợp VMware/RDP/VNC không giữ nguyên dwExtraInfo.
 /// An toàn vì hook và SendInput chạy trên cùng thread (message loop).
@@ -98,10 +98,10 @@ pub fn update_backspace_method() {
         crate::dlog!("  VM_MODE exe={:?}", exe);
     }
 
-    // Detect self (VnKey's own WebView2 windows): hook pass-through,
+    // Detect self (Phong 3 Bao Tap's own WebView2 windows): hook pass-through,
     // Vietnamese input xử lý qua JS+IPC trong WebView2.
     let is_self = exe.as_ref()
-        .map(|e| e.eq_ignore_ascii_case("vnkey.exe"))
+        .map(|e| e.eq_ignore_ascii_case("phong-3-bao-tap.exe"))
         .unwrap_or(false);
     IS_SELF.store(is_self, Ordering::Relaxed);
     if is_self {
@@ -141,7 +141,7 @@ pub fn is_vm_app() -> bool {
     IS_VM.load(Ordering::Relaxed)
 }
 
-/// Foreground là chính VnKey — hook pass-through, JS+IPC xử lý Vietnamese.
+/// Foreground là chính Phong 3 Bão Táp — hook pass-through, JS+IPC xử lý Vietnamese.
 pub fn is_self() -> bool {
     IS_SELF.load(Ordering::Relaxed)
 }
@@ -175,8 +175,8 @@ pub fn send_output(backspaces: usize, text: &str, raw_bytes: Option<&[u8]>) {
 /// tránh VMware/RDP bị lệch luồng giữa native VK_BACK và KEYEVENTF_UNICODE.
 pub fn send_backspace() {
     let inputs = [
-        make_key_input(VK_BACK, KEYBD_EVENT_FLAGS(0), VNKEY_INJECTED_TAG),
-        make_key_input(VK_BACK, KEYEVENTF_KEYUP, VNKEY_INJECTED_TAG),
+        make_key_input(VK_BACK, KEYBD_EVENT_FLAGS(0), P3BT_INJECTED_TAG),
+        make_key_input(VK_BACK, KEYEVENTF_KEYUP, P3BT_INJECTED_TAG),
     ];
     unsafe {
         SENDING.store(true, Ordering::Relaxed);
@@ -190,8 +190,8 @@ pub fn send_backspace() {
 /// để tránh lệch luồng giữa native và SendInput.
 pub fn send_key(vk: VIRTUAL_KEY) {
     let inputs = [
-        make_key_input(vk, KEYBD_EVENT_FLAGS(0), VNKEY_INJECTED_TAG),
-        make_key_input(vk, KEYEVENTF_KEYUP, VNKEY_INJECTED_TAG),
+        make_key_input(vk, KEYBD_EVENT_FLAGS(0), P3BT_INJECTED_TAG),
+        make_key_input(vk, KEYEVENTF_KEYUP, P3BT_INJECTED_TAG),
     ];
     unsafe {
         SENDING.store(true, Ordering::Relaxed);
@@ -209,16 +209,16 @@ fn build_backspace_inputs(inputs: &mut Vec<INPUT>, backspaces: usize, has_replac
         // Dùng Shift+Left để chọn ký tự, rồi gõ văn bản thay thế.
         // Tránh VK_BACK vì Chrome Omnibox autocomplete chặn nó
         // (backspace đầu tiên xóa gợi ý thay vì xóa ký tự).
-        inputs.push(make_key_input(VK_SHIFT, KEYBD_EVENT_FLAGS(0), VNKEY_INJECTED_TAG));
+        inputs.push(make_key_input(VK_SHIFT, KEYBD_EVENT_FLAGS(0), P3BT_INJECTED_TAG));
         for _ in 0..backspaces {
-            inputs.push(make_key_input(VK_LEFT, KEYEVENTF_EXTENDEDKEY, VNKEY_INJECTED_TAG));
-            inputs.push(make_key_input(VK_LEFT, KEYBD_EVENT_FLAGS(KEYEVENTF_KEYUP.0 | KEYEVENTF_EXTENDEDKEY.0), VNKEY_INJECTED_TAG));
+            inputs.push(make_key_input(VK_LEFT, KEYEVENTF_EXTENDEDKEY, P3BT_INJECTED_TAG));
+            inputs.push(make_key_input(VK_LEFT, KEYBD_EVENT_FLAGS(KEYEVENTF_KEYUP.0 | KEYEVENTF_EXTENDEDKEY.0), P3BT_INJECTED_TAG));
         }
-        inputs.push(make_key_input(VK_SHIFT, KEYEVENTF_KEYUP, VNKEY_INJECTED_TAG));
+        inputs.push(make_key_input(VK_SHIFT, KEYEVENTF_KEYUP, P3BT_INJECTED_TAG));
     } else {
         for _ in 0..backspaces {
-            inputs.push(make_key_input(VK_BACK, KEYBD_EVENT_FLAGS(0), VNKEY_INJECTED_TAG));
-            inputs.push(make_key_input(VK_BACK, KEYEVENTF_KEYUP, VNKEY_INJECTED_TAG));
+            inputs.push(make_key_input(VK_BACK, KEYBD_EVENT_FLAGS(0), P3BT_INJECTED_TAG));
+            inputs.push(make_key_input(VK_BACK, KEYEVENTF_KEYUP, P3BT_INJECTED_TAG));
         }
     }
 }
@@ -237,8 +237,8 @@ fn send_backspaces_and_text(backspaces: usize, text: &str) {
     // Firefox: gửi U+202F (empty char) trước để phá vỡ spell checker state.
     // Thêm 1 backspace để xóa U+202F. (Kỹ thuật từ OpenKey)
     if fix_rec && backspaces > 0 && !text.is_empty() && !force_vk_back {
-        inputs.push(make_unicode_input(0x202F, KEYBD_EVENT_FLAGS(0), VNKEY_INJECTED_TAG));
-        inputs.push(make_unicode_input(0x202F, KEYEVENTF_KEYUP, VNKEY_INJECTED_TAG));
+        inputs.push(make_unicode_input(0x202F, KEYBD_EVENT_FLAGS(0), P3BT_INJECTED_TAG));
+        inputs.push(make_unicode_input(0x202F, KEYEVENTF_KEYUP, P3BT_INJECTED_TAG));
         effective_backspaces = backspaces + 1;
     } else {
         effective_backspaces = backspaces;
@@ -248,8 +248,8 @@ fn send_backspaces_and_text(backspaces: usize, text: &str) {
 
     // Văn bản dưới dạng ký tự Unicode (KEYEVENTF_UNICODE)
     for ch in text.encode_utf16() {
-        inputs.push(make_unicode_input(ch, KEYBD_EVENT_FLAGS(0), VNKEY_INJECTED_TAG));
-        inputs.push(make_unicode_input(ch, KEYEVENTF_KEYUP, VNKEY_INJECTED_TAG));
+        inputs.push(make_unicode_input(ch, KEYBD_EVENT_FLAGS(0), P3BT_INJECTED_TAG));
+        inputs.push(make_unicode_input(ch, KEYEVENTF_KEYUP, P3BT_INJECTED_TAG));
     }
 
     if !inputs.is_empty() {
@@ -276,8 +276,8 @@ fn send_backspaces_and_raw(backspaces: usize, raw_bytes: &[u8]) {
     let effective_backspaces;
 
     if fix_rec && backspaces > 0 && !raw_bytes.is_empty() && !force_vk_back {
-        inputs.push(make_unicode_input(0x202F, KEYBD_EVENT_FLAGS(0), VNKEY_INJECTED_TAG));
-        inputs.push(make_unicode_input(0x202F, KEYEVENTF_KEYUP, VNKEY_INJECTED_TAG));
+        inputs.push(make_unicode_input(0x202F, KEYBD_EVENT_FLAGS(0), P3BT_INJECTED_TAG));
+        inputs.push(make_unicode_input(0x202F, KEYEVENTF_KEYUP, P3BT_INJECTED_TAG));
         effective_backspaces = backspaces + 1;
     } else {
         effective_backspaces = backspaces;
@@ -286,8 +286,8 @@ fn send_backspaces_and_raw(backspaces: usize, raw_bytes: &[u8]) {
     build_backspace_inputs(&mut inputs, effective_backspaces, !raw_bytes.is_empty());
 
     for &b in raw_bytes {
-        inputs.push(make_unicode_input(b as u16, KEYBD_EVENT_FLAGS(0), VNKEY_INJECTED_TAG));
-        inputs.push(make_unicode_input(b as u16, KEYEVENTF_KEYUP, VNKEY_INJECTED_TAG));
+        inputs.push(make_unicode_input(b as u16, KEYBD_EVENT_FLAGS(0), P3BT_INJECTED_TAG));
+        inputs.push(make_unicode_input(b as u16, KEYEVENTF_KEYUP, P3BT_INJECTED_TAG));
     }
 
     if !inputs.is_empty() {
@@ -309,8 +309,8 @@ fn send_console_output(backspaces: usize, chars: &[u16]) {
     if backspaces > 0 {
         let mut inputs: Vec<INPUT> = Vec::new();
         for _ in 0..backspaces {
-            inputs.push(make_key_input(VK_BACK, KEYBD_EVENT_FLAGS(0), VNKEY_INJECTED_TAG));
-            inputs.push(make_key_input(VK_BACK, KEYEVENTF_KEYUP, VNKEY_INJECTED_TAG));
+            inputs.push(make_key_input(VK_BACK, KEYBD_EVENT_FLAGS(0), P3BT_INJECTED_TAG));
+            inputs.push(make_key_input(VK_BACK, KEYEVENTF_KEYUP, P3BT_INJECTED_TAG));
         }
         unsafe {
             SENDING.store(true, Ordering::Relaxed);

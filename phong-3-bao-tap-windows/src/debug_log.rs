@@ -1,5 +1,5 @@
 //! Debug logging cho hook — ghi lại mọi sự kiện bàn phím để chẩn đoán lỗi.
-//! Chỉ biên dịch vào binary khi bật Cargo feature `debug_hook` (và file `%TEMP%\vnkey_debug` tồn tại).
+//! Chỉ biên dịch vào binary khi bật Cargo feature `debug_hook` (và file `%TEMP%\phong_3_bao_tap_debug` tồn tại).
 
 #[cfg(feature = "debug_hook")]
 mod imp {
@@ -11,12 +11,12 @@ mod imp {
     static ENABLED: AtomicBool = AtomicBool::new(false);
     static LOG_FILE: Mutex<Option<std::fs::File>> = Mutex::new(None);
 
-    /// Khởi tạo debug log: kiểm tra file %TEMP%\vnkey_debug, nếu có thì bật log.
+    /// Khởi tạo debug log: kiểm tra file %TEMP%\phong_3_bao_tap_debug, nếu có thì bật log.
     pub fn init() {
         let temp = std::env::var("TEMP").unwrap_or_else(|_| r"C:\Temp".to_string());
-        let marker = std::path::Path::new(&temp).join("vnkey_debug");
+        let marker = std::path::Path::new(&temp).join("phong_3_bao_tap_debug");
         if marker.exists() {
-            let log_path = std::path::Path::new(&temp).join("vnkey_debug.log");
+            let log_path = std::path::Path::new(&temp).join("phong_3_bao_tap_debug.log");
             if let Ok(f) = std::fs::OpenOptions::new()
                 .create(true)
                 .append(true)

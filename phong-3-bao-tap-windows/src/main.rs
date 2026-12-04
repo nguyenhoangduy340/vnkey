@@ -15,28 +15,28 @@ mod send;
 mod webview;
 
 use std::sync::Mutex;
-use vnkey_engine::{Engine, InputMethod, Options};
+use phong_3_bao_tap_engine::{Engine, InputMethod, Options};
 
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::Win32::Foundation::*;
 use windows::core::*;
 
 /// Tin nhắn tuỳ chỉnh để gửi ký tự qua SendInput
-pub const WM_VNKEY_OUTPUT: u32 = WM_USER + 1;
+pub const WM_P3BT_OUTPUT: u32 = WM_USER + 1;
 /// Tin nhắn tuỳ chỉnh cho lệnh menu tray
-pub const WM_VNKEY_TRAY: u32 = WM_USER + 2;
+pub const WM_P3BT_TRAY: u32 = WM_USER + 2;
 
-/// Giá trị đánh dấu phím do VnKey tự inject ("VNKY")
-pub const VNKEY_INJECTED_TAG: usize = 0x564E4B59;
+/// Giá trị đánh dấu phím do Phong 3 Bão Táp tự inject ("P3BT")
+pub const P3BT_INJECTED_TAG: usize = 0x50334254;
 
 /// Tin nhắn mở cửa sổ cấu hình (từ instance thứ 2)
-pub const WM_VNKEY_SHOW_CONFIG: u32 = WM_USER + 3;
+pub const WM_P3BT_SHOW_CONFIG: u32 = WM_USER + 3;
 
 /// Tin nhắn cập nhật icon tray khi chuyển chế độ
-pub const WM_VNKEY_UPDATE_ICON: u32 = WM_USER + 4;
+pub const WM_P3BT_UPDATE_ICON: u32 = WM_USER + 4;
 
 /// Tin nhắn đăng ký lại phím tắt (chạy trên thread chính)
-pub const WM_VNKEY_REREGISTER_HOTKEYS: u32 = WM_USER + 5;
+pub const WM_P3BT_REREGISTER_HOTKEYS: u32 = WM_USER + 5;
 
 /// Trạng thái engine toàn cục, bảo vệ bởi mutex
 pub static ENGINE: Mutex<Option<EngineState>> = Mutex::new(None);
@@ -120,7 +120,7 @@ impl EngineState {
 
 fn main() {
     // Kiểm tra instance duy nhất qua named mutex (gọi thẳng kernel32)
-    let mutex_name = w!("Global\\VnKeyInputMethod");
+    let mutex_name = w!("Global\\Phong3BaoTapInputMethod");
     let already_running;
     unsafe {
         #[link(name = "kernel32")]
@@ -141,8 +141,8 @@ fn main() {
     // Nếu đã chạy, báo instance hiện tại mở cửa sổ cấu hình
     if already_running {
         unsafe {
-            if let Ok(hwnd) = FindWindowW(w!("VnKeyHiddenWindow"), w!("VnKey")) {
-                let _ = PostMessageW(hwnd, WM_VNKEY_SHOW_CONFIG, WPARAM(0), LPARAM(0));
+            if let Ok(hwnd) = FindWindowW(w!("Phong3BaoTapHiddenWindow"), w!("Phong 3 Bão Táp")) {
+                let _ = PostMessageW(hwnd, WM_P3BT_SHOW_CONFIG, WPARAM(0), LPARAM(0));
             }
         }
         return;
@@ -151,7 +151,7 @@ fn main() {
     // Khởi tạo debug log (chỉ có trong bản build `--features debug_hook`)
     #[cfg(feature = "debug_hook")]
     debug_log::init();
-    dlog!("=== VnKey started ===");
+    dlog!("=== Phong 3 Bao Tap started ===");
 
     // Khởi tạo engine
     *ENGINE.lock().unwrap_or_else(|e| e.into_inner()) = Some(EngineState::new());
@@ -198,9 +198,9 @@ fn main() {
     unsafe {
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, HWND::default(), 0, 0).as_bool() {
-            if msg.message == WM_VNKEY_OUTPUT {
+            if msg.message == WM_P3BT_OUTPUT {
                 send::send_pending_output();
-            } else if msg.message == WM_VNKEY_UPDATE_ICON {
+            } else if msg.message == WM_P3BT_UPDATE_ICON {
                 let viet_mode = msg.wParam.0 != 0;
                 tray::update_tray_icon(hwnd, viet_mode);
             }
@@ -216,7 +216,7 @@ fn main() {
 
 fn create_hidden_window() -> HWND {
     unsafe {
-        let class_name = w!("VnKeyHiddenWindow");
+        let class_name = w!("Phong3BaoTapHiddenWindow");
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wnd_proc),
             lpszClassName: class_name,
@@ -230,7 +230,7 @@ fn create_hidden_window() -> HWND {
         CreateWindowExW(
             WINDOW_EX_STYLE::default(),
             class_name,
-            w!("VnKey"),
+            w!("Phong 3 Bão Táp"),
             WINDOW_STYLE::default(),
             0, 0, 0, 0,
             None,
@@ -249,24 +249,24 @@ unsafe extern "system" fn wnd_proc(
     lparam: LPARAM,
 ) -> LRESULT {
     match msg {
-        WM_VNKEY_OUTPUT => {
+        WM_P3BT_OUTPUT => {
             send::send_pending_output();
             LRESULT(0)
         }
-        WM_VNKEY_TRAY => {
+        WM_P3BT_TRAY => {
             tray::handle_tray_message(hwnd, lparam);
             LRESULT(0)
         }
-        WM_VNKEY_SHOW_CONFIG => {
+        WM_P3BT_SHOW_CONFIG => {
             gui::open_config_window();
             LRESULT(0)
         }
-        WM_VNKEY_UPDATE_ICON => {
+        WM_P3BT_UPDATE_ICON => {
             let viet_mode = wparam.0 != 0;
             tray::update_tray_icon(hwnd, viet_mode);
             LRESULT(0)
         }
-        WM_VNKEY_REREGISTER_HOTKEYS => {
+        WM_P3BT_REREGISTER_HOTKEYS => {
             hotkey::unregister_hotkeys(hwnd);
             hotkey::register_hotkeys(hwnd);
             LRESULT(0)

@@ -5,7 +5,7 @@ use crate::webview::{self, UiEvent};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{LazyLock, Mutex};
 
-use vnkey_engine::charset::Charset;
+use phong_3_bao_tap_engine::charset::Charset;
 use windows::Win32::Foundation::*;
 use windows::Win32::System::DataExchange::*;
 use windows::Win32::System::Memory::*;
@@ -76,7 +76,7 @@ fn do_convert(text: &str, from: Charset, to: Charset) -> Option<String> {
         Charset::NcrDec | Charset::NcrHex | Charset::Viqr => (text.as_bytes().to_vec(), from),
         _ => (text.chars().map(|c| (c as u32) as u8).collect(), from),
     };
-    let result = vnkey_engine::charset::convert(&src_bytes, actual_from, to).ok()?;
+    let result = phong_3_bao_tap_engine::charset::convert(&src_bytes, actual_from, to).ok()?;
     match to {
         Charset::Unicode => {
             let mut u16buf = Vec::with_capacity(result.len() / 2);

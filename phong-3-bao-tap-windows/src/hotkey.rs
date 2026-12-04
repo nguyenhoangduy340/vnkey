@@ -125,7 +125,7 @@ pub fn unregister_hotkeys(hwnd: HWND) {
 fn reregister_hotkeys() {
     unsafe {
         match FindWindowW(w!("VnKeyHiddenWindow"), w!("VnKey")) {
-            Ok(mw) => { let _ = PostMessageW(mw, crate::WM_VNKEY_REREGISTER_HOTKEYS, WPARAM(0), LPARAM(0)); }
+            Ok(mw) => { let _ = PostMessageW(mw, crate::WM_P3BT_REREGISTER_HOTKEYS, WPARAM(0), LPARAM(0)); }
             Err(e) => { eprintln!("[hotkey] FindWindowW FAILED: {e}"); }
         }
     }
