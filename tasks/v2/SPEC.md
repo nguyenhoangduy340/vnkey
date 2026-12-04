@@ -72,7 +72,7 @@ cargo test --release --manifest-path phong-3-bao-tap-engine\Cargo.toml -- --noca
     - Debug log (`debug_log.rs`): `%TEMP%\phong_3_bao_tap_debug` / `phong_3_bao_tap_debug.log` (matching stem)
     - UI, JS & Tray (`gui.rs`, `tray.rs`, `info.rs`, `blacklist.rs`, `converter.rs`, `hotkey.rs`, `app_charset.rs`): replace all `"VnKey"` titles/tray tooltips/labels with `"Phong 3 Bão Táp"`; rename `window.__vnkey_apply` → `window.__p3bt_apply`; change Config badge `"V"` → `"P3"` (keep tray `v.ico`/`e.ico` as `V`/`E` for Việt/English); in `info.rs`, update `Tác giả` to `"Phong 3 Bão Táp (fork mã nguồn mở GPL-3.0)"` and remove `vnkey.app`/`marixdev/vnkey` URL buttons & `"url"` IPC handler while preserving the standard-user UIPI notice.
 - **Repo Metadata, Templates & CI:**
-  - Update `.github/workflows/build.yml` (paths, `phong-3-bao-tap.exe`, artifact names, add `cargo test` & `cargo clippy -- -D warnings`, remove `marixdev`/SignPath `vnkey` slugs).
+  - Update `.github/workflows/build.yml` (paths, `phong-3-bao-tap.exe`, artifact names, add `cargo test`, remove `marixdev`/SignPath `vnkey` slugs; strict `cargo clippy -- -D warnings` CI gate is enabled in Batch 3 once Clippy errors/warnings are cleared).
   - Update `README.md` (rebrand to `Phong 3 Bão Táp`, remove `vnkey.app`/`marixdev` Code Signing Policy/org links, keep GPL-3.0-or-later license & fork attribution), `CHANGELOG.md` (add top `## 1.0.3-p3bt — 2026-12-04` section for release notes extraction while keeping historical entries below), `tests/firefox_test.py`, `.github/ISSUE_TEMPLATE/bug_report.yml`, `.github/ISSUE_TEMPLATE/feature_request.yml`, `.github/PULL_REQUEST_TEMPLATE.md`, `CODE_OF_CONDUCT.md`, `CONTRIBUTING.md`, and `SECURITY.md`.
 
 ### Batch 2 — Critical & Required Fixes
@@ -98,7 +98,7 @@ cargo test --release --manifest-path phong-3-bao-tap-engine\Cargo.toml -- --noca
 - **WebView2 & Win32 Hygiene + Clippy Cleanliness:**
   - Add `ComAptGuard` (`CoInitializeEx`/`CoUninitialize`) to `webview.rs` (shared with `gui.rs`), and fix `webview.rs:71` with `std::ptr::without_provenance::<u16>(1)` (NOT `std::ptr::dangling`).
   - Escape JSON/HTML/JS via `serde_json::to_string` + HTML escaping in `app_charset.rs`, `blacklist.rs`, `converter.rs`, `hotkey.rs`.
-  - Fix `osd.rs` extra `.to_vec()`, `converter.rs` `GlobalFree` on `GlobalLock` null, `engine.rs` `if_same_then_else`, `hook.rs` `[const { AtomicBool::new(false) }; 256]`, and clear **all** Clippy warnings under `--all-targets -- -D warnings` (including `examples/` and `tests/`).
+  - Fix `osd.rs` extra `.to_vec()`, `converter.rs` `GlobalFree` on `GlobalLock` null, `engine.rs` `if_same_then_else`, `hook.rs` `[const { AtomicBool::new(false) }; 256]`, clear **all** Clippy warnings under `--all-targets -- -D warnings` (including `examples/` and `tests/`), and add the `cargo clippy -- -D warnings` gate to `.github/workflows/build.yml`.
 
 ---
 
