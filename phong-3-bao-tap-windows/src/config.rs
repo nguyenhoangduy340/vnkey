@@ -290,6 +290,7 @@ fn apply_config(cfg: &ConfigFile, apply_custom_hotkeys: bool) {
             }
         }
     }
+    crate::blacklist::invalidate_cache();
 
     if cfg.app_charsets.is_object() {
         if let Ok(compact) = serde_json::to_string(&cfg.app_charsets) {
@@ -444,6 +445,7 @@ mod tests {
             if let Ok(mut list) = crate::blacklist::BLACKLIST.lock() {
                 list.clear();
             }
+            crate::blacklist::invalidate_cache();
             crate::app_charset::from_json("{}");
         }
         let seq = TEST_SEQ.fetch_add(1, Ordering::Relaxed);

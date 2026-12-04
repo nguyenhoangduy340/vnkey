@@ -107,11 +107,11 @@ Deferred V3 spec: [tasks/v3/SPEC.md](../v3/SPEC.md)
 ### Task 7: Fix `blacklist.rs` Handle Leak, Panic Risk & Hot-Path Hook Caching
 **Description:** Wrap `HANDLE` in an RAII `OwnedHandle` (`CloseHandle` on `Drop`), unify `get_foreground_exe` and `get_exe_under_cursor` onto `exe_from_hwnd(HWND)`, and implement a true foreground cache (`valid: bool, hwnd: isize, exe: Option<String>, is_blacklisted: bool` — using `valid: bool` instead of `0` sentinel so `HWND(0)` never collides) invalidated on foreground change or blacklist edits (`add`/`remove`/`pick`/`config::apply_config`). Replace `BLACKLIST.lock().unwrap()` with `try_lock()` / poison recovery without marking the cache valid if `try_lock()` contends, so `ll_keyboard_proc` does 0 `OpenProcess` calls and 0 heap allocations per steady-state keystroke (keeping `hook.rs:175` `is_vm_app()` ordering intact). Add unit tests for cache hit and invalidation.
 **Acceptance criteria:**
-- [ ] `OwnedHandle` guarantees `CloseHandle` on every exit path, including `QueryFullProcessImageNameW` failure.
-- [ ] `ll_keyboard_proc` uses cached foreground blacklist status with zero `OpenProcess` calls or `String` allocations when foreground `HWND` has not changed (and never caches `false` on `try_lock()` contention).
-- [ ] Blacklist add/remove/load invalidates the cached `is_blacklisted` flag; unit tests cover cache hit, `HWND(0)`, and invalidation.
+- [x] `OwnedHandle` guarantees `CloseHandle` on every exit path, including `QueryFullProcessImageNameW` failure.
+- [x] `ll_keyboard_proc` uses cached foreground blacklist status with zero `OpenProcess` calls or `String` allocations when foreground `HWND` has not changed (and never caches `false` on `try_lock()` contention).
+- [x] Blacklist add/remove/load invalidates the cached `is_blacklisted` flag; unit tests cover cache hit, `HWND(0)`, and invalidation.
 **Verification:**
-- [ ] Tests pass: `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml`
+- [x] Tests pass: `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml`
 **Dependencies:** Task 4
 **Files likely touched:**
 - `phong-3-bao-tap-windows/src/blacklist.rs`
