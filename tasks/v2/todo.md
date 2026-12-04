@@ -122,11 +122,11 @@ Deferred V3 spec: [tasks/v3/SPEC.md](../v3/SPEC.md)
 ### Task 8: Pass `backspaces_bytes` for Double-Byte Charsets in `hook.rs`
 **Description:** Extract an `effective_backspaces(backspaces: usize, backspaces_bytes: usize, charset_id: i32, has_raw: bool) -> usize` helper in `hook.rs` that returns `backspaces_bytes` when `has_raw` is true and `charset_id` is `40 | 41 | 42 | 43` (`VniWin`, `Bkhcm2`, `VietwareX`, `VniMac`), and apply it on Enter/Tab, Space, normal-key, and Backspace send paths. Add unit tests covering double-byte vs UTF-8/single-byte charsets.
 **Acceptance criteria:**
-- [ ] All 4 `send_output` sites in `hook.rs` pass `backspaces_bytes` when sending raw double-byte charset output.
-- [ ] Single-byte and Unicode/UTF-8 charsets continue using `result.backspaces`.
-- [ ] Unit test verifies `effective_backspaces` across representative charsets.
+- [x] All 4 `send_output` sites in `hook.rs` pass `backspaces_bytes` when sending raw double-byte charset output.
+- [x] Single-byte and Unicode/UTF-8 charsets continue using `result.backspaces`.
+- [x] Unit test verifies `effective_backspaces` across representative charsets.
 **Verification:**
-- [ ] Tests pass: `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml`
+- [x] Tests pass: `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml`
 **Dependencies:** Task 2
 **Files likely touched:**
 - `phong-3-bao-tap-windows/src/hook.rs`

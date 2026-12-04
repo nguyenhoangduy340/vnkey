@@ -406,8 +406,14 @@ unsafe extern "system" fn ll_keyboard_proc(
                             let effective_cs = crate::app_charset::get_current_app_charset()
                                 .unwrap_or(state.output_charset);
                             let (text, raw_bytes) = convert_output(&utf8_text, effective_cs);
+                            let backs = effective_backspaces(
+                                result.backspaces,
+                                result.backspaces_bytes,
+                                effective_cs,
+                                raw_bytes.is_some(),
+                            );
                             drop(guard);
-                            crate::send::send_output(result.backspaces, &text, raw_bytes.as_deref());
+                            crate::send::send_output(backs, &text, raw_bytes.as_deref());
                         }
                     } else {
                         state.engine.reset();
@@ -441,8 +447,14 @@ unsafe extern "system" fn ll_keyboard_proc(
                             let effective_cs = crate::app_charset::get_current_app_charset()
                                 .unwrap_or(state.output_charset);
                             let (text, raw_bytes) = convert_output(&utf8_text, effective_cs);
+                            let backs = effective_backspaces(
+                                result.backspaces,
+                                result.backspaces_bytes,
+                                effective_cs,
+                                raw_bytes.is_some(),
+                            );
                             drop(guard);
-                            crate::send::send_output(result.backspaces, &text, raw_bytes.as_deref());
+                            crate::send::send_output(backs, &text, raw_bytes.as_deref());
                             crate::dlog_elapsed!(hook_start, "HOOK_TOTAL");
                             return block_key(vk);
                         }
@@ -508,9 +520,15 @@ unsafe extern "system" fn ll_keyboard_proc(
                 let effective_cs = crate::app_charset::get_current_app_charset()
                     .unwrap_or(state.output_charset);
                 let (text, raw_bytes) = convert_output(&utf8_text, effective_cs);
+                let backs = effective_backspaces(
+                    result.backspaces,
+                    result.backspaces_bytes,
+                    effective_cs,
+                    raw_bytes.is_some(),
+                );
                 drop(guard);
-                crate::dlog!("  SEND_OUTPUT backs={} text={:?}", result.backspaces, text);
-                crate::send::send_output(result.backspaces, &text, raw_bytes.as_deref());
+                crate::dlog!("  SEND_OUTPUT backs={} text={:?}", backs, text);
+                crate::send::send_output(backs, &text, raw_bytes.as_deref());
             } else if crate::send::is_using_vk_back() {
                 // Console/Office app: KHÔNG block, để phím qua native.
                 // KEYEVENTF_UNICODE (VK_PACKET) không hoạt động tốt trong
@@ -556,7 +574,13 @@ unsafe fn handle_backspace(
                 let cs = crate::app_charset::get_current_app_charset()
                     .unwrap_or(state.output_charset);
                 let (text, raw_bytes) = convert_output(&utf8_text, cs);
-                send_data = Some((result.backspaces, text, raw_bytes));
+                let backs = effective_backspaces(
+                    result.backspaces,
+                    result.backspaces_bytes,
+                    cs,
+                    raw_bytes.is_some(),
+                );
+                send_data = Some((backs, text, raw_bytes));
             }
         }
     }
@@ -604,6 +628,21 @@ unsafe fn vk_to_ascii(vk: u32, scan_code: u32) -> u8 {
     }
 
     0
+}
+
+/// Chọn số backspace gửi qua SendInput: bảng mã 2-byte (`VniWin`, `Bkhcm2`,
+/// `VietwareX`, `VniMac`) khi gửi byte thô cần xóa theo byte (`backspaces_bytes`).
+fn effective_backspaces(
+    backspaces: usize,
+    backspaces_bytes: usize,
+    charset_id: i32,
+    has_raw: bool,
+) -> usize {
+    if has_raw && matches!(charset_id, 40 | 41 | 42 | 43) {
+        backspaces_bytes
+    } else {
+        backspaces
+    }
 }
 
 /// Chuyển đầu ra UTF-8 của engine sang bảng mã đích.
@@ -756,5 +795,43 @@ mod tests {
         assert!(!non_macro.processed);
         let bs = state.engine.process_backspace();
         assert!(!bs.processed);
+    }
+
+    #[test]
+    fn test_effective_backspaces_double_byte_vs_unicode_and_single_byte() {
+        // Double-byte charsets with raw_bytes = Some(...) must use backspaces_bytes
+        for cs in [40, 41, 42, 43] {
+            assert_eq!(effective_backspaces(1, 2, cs, true), 2);
+            // Fallback (has_raw == false) keeps character count
+            assert_eq!(effective_backspaces(1, 2, cs, false), 1);
+        }
+        // Unicode / single-byte charsets always use backspaces
+        for cs in [0, 1, 2, 3, 5, 10, 20, 21, 22, 23, 24, 25] {
+            assert_eq!(effective_backspaces(1, 2, cs, true), 1);
+            assert_eq!(effective_backspaces(1, 2, cs, false), 1);
+        }
+
+        // Real engine sequence: "a" + "w" (ă) + "s" (ắ) under VNI Windows (40)
+        let mut state = crate::EngineState::new();
+        let _ = state.engine.process(b'a' as u32);
+        let r1 = state.engine.process(b'w' as u32);
+        assert!(r1.processed);
+        let r2 = state.engine.process(b's' as u32);
+        assert!(r2.processed);
+        let utf8_text = String::from_utf8_lossy(&r2.output).to_string();
+        let (_text, raw_vni) = convert_output(&utf8_text, 40);
+        assert!(raw_vni.is_some());
+        assert!(r2.backspaces_bytes >= r2.backspaces);
+        assert_eq!(
+            effective_backspaces(r2.backspaces, r2.backspaces_bytes, 40, raw_vni.is_some()),
+            r2.backspaces_bytes
+        );
+
+        let (_text_u, raw_utf) = convert_output(&utf8_text, 0);
+        assert!(raw_utf.is_none());
+        assert_eq!(
+            effective_backspaces(r2.backspaces, r2.backspaces_bytes, 0, raw_utf.is_some()),
+            r2.backspaces
+        );
     }
 }
