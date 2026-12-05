@@ -32,7 +32,7 @@ Implement `phong-3-bao-tap-macos` as a lightweight, pure-AppKit Apple Silicon (`
 - [x] `ConfigStore`, `AppClassifier`, `KeyCodeMap`, `HotkeyMatcher`, and `EngineBridge` unit tests are complete and cover Windows v4 parity
 
 ### Phase 3: Pure AppKit Menu Bar, OSD & Windows
-- [ ] Task 6: Implement `AppRunner`, `AppDelegate` (`Edit` menu, zero-polling AX), `MenuBarController` & `OsdPanel`
+- [x] Task 6: Implement `AppRunner`, `AppDelegate` (`Edit` menu, zero-polling AX), `MenuBarController` & `OsdPanel`
 - [ ] Task 7: Implement `UiKitMac` & `SettingsWindowController` (compact Config window + `SMAppService`)
 - [ ] Task 8: Implement `MacrosWindowController` (`Gõ tắt` + live Vietnamese typing + EVKey import/export)
 - [ ] Task 9: Implement `BlacklistWindowController` (1.5s cursor picker) & `HotkeysWindowController` (live capture)

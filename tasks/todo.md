@@ -117,9 +117,9 @@ Source plan: [tasks/plan.md](./plan.md) | Source spec: [SPEC.md](../SPEC.md)
 ## Task 6: Implement `AppRunner`, `AppDelegate` (`Edit` menu, zero-polling AX), `MenuBarController` & `OsdPanel`
 **Description:** Implement thin `main.swift` + `AppRunner.swift` (`flock()` single-instance lock + `DistributedNotificationCenter` focus signal), `AppDelegate.swift` (programmatic `Edit` menu for `Cmd+C/V/X/A/Z`, startup Config-on-launch, zero-polling Accessibility observers on `"com.apple.accessibility.api"` & `didBecomeActiveNotification`, lazy window controller ownership with `= nil` on close), `MenuBarController.swift` (`NSStatusItem` with `menu = nil`, left-click V/E toggle, right-click `NSMenu` matching `tray.rs`, double-click Config), `AccessibilityPrompt.swift`, and `OsdPanel.swift` (1.5s non-activating floating toast deallocated on close).
 **Acceptance criteria:**
-- [ ] Re-launching opens/focuses the Config window on the existing instance via `flock` + `DistributedNotificationCenter`.
-- [ ] `MenuBarController` mirrors `tray.rs` 1-to-1 (`Tiếng Việt (<shortcut>)`, `Kiểu gõ`, `Bảng mã` 12 items, 4 options, 5 tool/about items, `Thoát`).
-- [ ] `OsdPanel` displays for 1.5s and deallocates on close; zero polling timers exist anywhere.
+- [x] Re-launching opens/focuses the Config window on the existing instance via `flock` + `DistributedNotificationCenter`.
+- [x] `MenuBarController` mirrors `tray.rs` 1-to-1 (`Tiếng Việt (<shortcut>)`, `Kiểu gõ`, `Bảng mã` 12 items, 4 options, 5 tool/about items, `Thoát`).
+- [x] `OsdPanel` displays for 1.5s and deallocates on close; zero polling timers exist anywhere.
 **Verification:**
 - [ ] Build succeeds on `macos-latest` CI / Mac: `swift build --package-path phong-3-bao-tap-macos`
 **Dependencies:** Task 5
