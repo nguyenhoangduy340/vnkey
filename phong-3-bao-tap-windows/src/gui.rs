@@ -790,33 +790,10 @@ struct MacroWindowState {
     displayed_rows: Vec<(String, String)>,
 }
 
-fn get_control_text(hwnd: windows::Win32::Foundation::HWND) -> String {
-    use windows::Win32::UI::WindowsAndMessaging::{GetWindowTextLengthW, GetWindowTextW};
-    // SAFETY: `hwnd` is a valid child `EDIT` owned by this thread.
-    unsafe {
-        let len = GetWindowTextLengthW(hwnd);
-        if len <= 0 {
-            return String::new();
-        }
-        let mut buf = vec![0u16; (len as usize) + 1];
-        let copied = GetWindowTextW(hwnd, &mut buf);
-        String::from_utf16_lossy(&buf[..copied as usize])
-    }
-}
-
-fn set_control_text(hwnd: windows::Win32::Foundation::HWND, text: &str) {
-    use windows::Win32::UI::WindowsAndMessaging::SetWindowTextW;
-    let wide = ui_win32::to_wide_null(text);
-    // SAFETY: `hwnd` is a valid child control and `wide` is null-terminated UTF-16.
-    unsafe {
-        let _ = SetWindowTextW(hwnd, windows::core::PCWSTR(wide.as_ptr()));
-    }
-}
-
 fn set_macro_status(state: &mut MacroWindowState, msg: &str, is_err: bool) {
     use windows::Win32::Graphics::Gdi::InvalidateRect;
     state.status_is_err = is_err;
-    set_control_text(state.lbl_status, msg);
+    ui_win32::set_window_text(state.lbl_status, msg);
     // SAFETY: Forces `WM_CTLCOLORSTATIC` redraw so error/success color updates immediately.
     unsafe {
         let _ = InvalidateRect(state.lbl_status, None, true);
@@ -831,7 +808,7 @@ fn refresh_macro_list(state: &mut MacroWindowState) {
     };
     use windows::Win32::UI::WindowsAndMessaging::{SendMessageW, WM_SETREDRAW};
 
-    let query = get_control_text(state.edt_search);
+    let query = ui_win32::get_window_text(state.edt_search);
     let (rows, total) = {
         let g = ENGINE.lock().unwrap_or_else(|e| e.into_inner());
         match g.as_ref() {
@@ -887,7 +864,7 @@ fn refresh_macro_list(state: &mut MacroWindowState) {
     }
 
     state.displayed_rows = rows;
-    set_control_text(
+    ui_win32::set_window_text(
         state.lbl_count,
         &format!("Hiển thị {}/{} mục", state.displayed_rows.len(), total),
     );
@@ -918,8 +895,8 @@ fn selected_macro_index(lv: windows::Win32::Foundation::HWND) -> Option<usize> {
 fn handle_macro_add_cmd(state: &mut MacroWindowState) {
     use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
 
-    let key = get_control_text(state.edt_key);
-    let value = get_control_text(state.edt_val);
+    let key = ui_win32::get_window_text(state.edt_key);
+    let value = ui_win32::get_window_text(state.edt_val);
     if key.trim().is_empty() || value.trim().is_empty() {
         set_macro_status(state, "Vui lòng nhập cả viết tắt và nội dung.", true);
         return;
@@ -955,8 +932,8 @@ fn handle_macro_add_cmd(state: &mut MacroWindowState) {
         return;
     }
 
-    set_control_text(state.edt_key, "");
-    set_control_text(state.edt_val, "");
+    ui_win32::set_window_text(state.edt_key, "");
+    ui_win32::set_window_text(state.edt_val, "");
     refresh_macro_list(state);
     set_macro_status(state, &format!("Đã lưu: {}", stored.0), false);
     // SAFETY: Returns focus to `Viết tắt` after saving for rapid entry.
@@ -1112,8 +1089,8 @@ unsafe extern "system" fn macro_wnd_proc(
                 if let Some(state) = ui_win32::borrow_user_data::<MacroWindowState>(hwnd) {
                     if let Some(sel) = selected_macro_index(state.lv_macros) {
                         if let Some((k, v)) = state.displayed_rows.get(sel).cloned() {
-                            set_control_text(state.edt_key, &k);
-                            set_control_text(state.edt_val, &v);
+                            ui_win32::set_window_text(state.edt_key, &k);
+                            ui_win32::set_window_text(state.edt_val, &v);
                             let _ = SetFocus(state.edt_val);
                         }
                     }
@@ -1134,7 +1111,7 @@ unsafe extern "system" fn macro_wnd_proc(
             if lparam.0 != 0 {
                 let payload = Box::from_raw(lparam.0 as *mut (String, bool));
                 if let Some(state) = ui_win32::borrow_user_data::<MacroWindowState>(hwnd) {
-                    set_control_text(state.edt_search, "");
+                    ui_win32::set_window_text(state.edt_search, "");
                     refresh_macro_list(state);
                     set_macro_status(state, &payload.0, payload.1);
                 }

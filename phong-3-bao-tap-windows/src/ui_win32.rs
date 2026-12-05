@@ -203,7 +203,6 @@ impl VerticalStack {
     }
 
     /// Split a row horizontally into `[left, right]` with `gap` between them.
-    #[allow(dead_code)]
     pub fn split_row(rect: RectPx, left_w: i32, gap: i32) -> (RectPx, RectPx) {
         let lw = left_w.clamp(0, rect.w);
         let rx = rect.x + lw + gap;
@@ -284,7 +283,6 @@ where
 }
 
 /// If `raw_hwnd` refers to a live Win32 window, restore (if minimized) and foreground it.
-#[allow(dead_code)]
 pub fn focus_existing_window(raw_hwnd: &AtomicIsize) -> bool {
     focus_existing_window_with(raw_hwnd, |hwnd| {
         // SAFETY: `IsWindow`, `IsIconic`, `ShowWindow`, and `SetForegroundWindow` tolerate any `HWND`.
@@ -302,14 +300,12 @@ pub fn focus_existing_window(raw_hwnd: &AtomicIsize) -> bool {
 }
 
 /// Current module `HINSTANCE`.
-#[allow(dead_code)]
 pub fn module_hinstance() -> HINSTANCE {
     // SAFETY: `GetModuleHandleW(None)` returns the current executable's module handle.
     unsafe { GetModuleHandleW(None).unwrap_or_default().into() }
 }
 
 /// Register a standard dialog-style Win32 window class (safe if already registered).
-#[allow(dead_code)]
 pub fn register_window_class(class_name: PCWSTR, wnd_proc: WNDPROC, hinstance: HINSTANCE) {
     // SAFETY: Registers a static class name with standard arrow cursor, resource icon #1, and `COLOR_BTNFACE`.
     unsafe {
@@ -333,7 +329,6 @@ pub fn register_window_class(class_name: PCWSTR, wnd_proc: WNDPROC, hinstance: H
 }
 
 /// Compute outer window bounds centered on screen for an exact `client_w x client_h` client area.
-#[allow(dead_code)]
 pub fn centered_window_rect(
     client_w: i32,
     client_h: i32,
@@ -363,7 +358,6 @@ pub fn centered_window_rect(
 }
 
 /// Create a native child control and apply `font`.
-#[allow(dead_code)]
 #[allow(clippy::too_many_arguments)]
 pub fn create_child(
     parent: HWND,
@@ -402,7 +396,6 @@ pub fn create_child(
 }
 
 /// Store a heap-allocated state `Box<T>` into `GWLP_USERDATA`.
-#[allow(dead_code)]
 pub fn set_user_data<T>(hwnd: HWND, state: Box<T>) {
     let ptr = Box::into_raw(state) as isize;
     // SAFETY: `hwnd` is a valid window owned by this module; `take_user_data` reclaims `ptr` on `WM_NCDESTROY`.
@@ -416,7 +409,6 @@ pub fn set_user_data<T>(hwnd: HWND, state: Box<T>) {
 /// # Safety
 /// Must only be called on the UI thread owning `hwnd` before `WM_NCDESTROY` reclaims the pointer,
 /// and `T` must match the type originally passed to [`set_user_data`].
-#[allow(dead_code)]
 pub unsafe fn borrow_user_data<'a, T>(hwnd: HWND) -> Option<&'a mut T> {
     let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut T;
     if ptr.is_null() {
@@ -430,7 +422,6 @@ pub unsafe fn borrow_user_data<'a, T>(hwnd: HWND) -> Option<&'a mut T> {
 ///
 /// # Safety
 /// Must only be called once for a `GWLP_USERDATA` pointer created by [`set_user_data::<T>`].
-#[allow(dead_code)]
 pub unsafe fn take_user_data<T>(hwnd: HWND) -> Option<Box<T>> {
     let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut T;
     if ptr.is_null() {
@@ -442,7 +433,6 @@ pub unsafe fn take_user_data<T>(hwnd: HWND) -> Option<Box<T>> {
 }
 
 /// Read UTF-8 text from a Win32 control `HWND`.
-#[allow(dead_code)]
 pub fn get_window_text(hwnd: HWND) -> String {
     // SAFETY: `hwnd` is a valid control `HWND` owned by the calling thread.
     unsafe {
@@ -457,7 +447,6 @@ pub fn get_window_text(hwnd: HWND) -> String {
 }
 
 /// Set UTF-8 text on a Win32 control `HWND`.
-#[allow(dead_code)]
 pub fn set_window_text(hwnd: HWND, text: &str) {
     let wide = to_wide_null(text);
     // SAFETY: `hwnd` is a valid control `HWND` and `wide` is null-terminated UTF-16.
@@ -467,7 +456,6 @@ pub fn set_window_text(hwnd: HWND, text: &str) {
 }
 
 /// Run a standard Win32 message loop for `hwnd`.
-#[allow(dead_code)]
 pub fn run_message_loop(hwnd: HWND, use_is_dialog_msg: bool) {
     // SAFETY: Standard Win32 `GetMessageW` loop on the thread that created `hwnd`.
     unsafe {

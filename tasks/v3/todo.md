@@ -136,17 +136,17 @@ Source spec: [SPEC.md](SPEC.md) | Plan: [plan.md](plan.md)
 ### Task 8: Remove `webview.rs`, `tao`, & `wry`; Final Clippy, Size & Memory Benchmark
 **Description:** Delete `phong-3-bao-tap-windows/src/webview.rs`, remove `mod webview;` from `main.rs`, and remove `tao` and `wry` from `phong-3-bao-tap-windows/Cargo.toml` (regenerating `phong-3-bao-tap-windows/Cargo.lock`). Audit all `phong-3-bao-tap-windows/src/*.rs` files to verify zero remaining HTML/CSS/SVG/JS strings, zero `serde_json` UI IPC usage, and complete `WM_DESTROY`/`Drop` cleanup of GDI/COM/`GWLP_USERDATA` handles. Run the full test suite and strict `cargo clippy --all-targets -- -D warnings` (default and `--features debug_hook`) on both crates, build the release binary, and measure release binary size, idle `WorkingSet64` (2s after launch with isolated `APPDATA`), `PrivateMemorySize64`, Working Set after closing Config, and `msedgewebview2.exe` process count against `SPEC.md` targets and [tasks/v1/baseline-metrics.md](../v1/baseline-metrics.md).
 **Acceptance criteria:**
-- [ ] `webview.rs`, `info.rs`, `tao`, and `wry` are completely absent from source, `Cargo.toml`, and `Cargo.lock`.
-- [ ] All tests and `cargo clippy --all-targets -- -D warnings` pass on both `phong-3-bao-tap-engine` and `phong-3-bao-tap-windows` (default and `--features debug_hook`).
-- [ ] Release `phong-3-bao-tap.exe` is smaller than `1,261,056` bytes, spawns **0** `msedgewebview2.exe` processes, and measures idle `WorkingSet64` **≤ 8 MiB** and `PrivateMemorySize64` **≤ 3 MiB**.
+- [x] `webview.rs`, `info.rs`, `tao`, and `wry` are completely absent from source, `Cargo.toml`, and `Cargo.lock`.
+- [x] All tests and `cargo clippy --all-targets -- -D warnings` pass on both `phong-3-bao-tap-engine` and `phong-3-bao-tap-windows` (default and `--features debug_hook`).
+- [ ] Release `phong-3-bao-tap.exe` is smaller than `1,261,056` bytes (`685,568` bytes verified via temp `--target-dir`), spawns **0** `msedgewebview2.exe` processes, and measures idle `WorkingSet64` **≤ 8 MiB** and `PrivateMemorySize64` **≤ 3 MiB** *(live 2s isolated `APPDATA` launch benchmark pending user closing running PID 22876)*.
 **Verification:**
-- [ ] `cargo test --manifest-path phong-3-bao-tap-engine\Cargo.toml`
-- [ ] `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml`
-- [ ] `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml --features debug_hook`
-- [ ] `cargo clippy --manifest-path phong-3-bao-tap-engine\Cargo.toml --all-targets -- -D warnings`
-- [ ] `cargo clippy --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets -- -D warnings`
-- [ ] `cargo clippy --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets --features debug_hook -- -D warnings`
-- [ ] `cargo build --release --manifest-path phong-3-bao-tap-windows\Cargo.toml` + PowerShell launch measurement (size, `WorkingSet64`, `PrivateMemorySize64`, `msedgewebview2` count)
+- [x] `cargo test --manifest-path phong-3-bao-tap-engine\Cargo.toml`
+- [x] `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml`
+- [x] `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml --features debug_hook`
+- [x] `cargo clippy --manifest-path phong-3-bao-tap-engine\Cargo.toml --all-targets -- -D warnings`
+- [x] `cargo clippy --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets -- -D warnings`
+- [x] `cargo clippy --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets --features debug_hook -- -D warnings`
+- [ ] `cargo build --release --manifest-path phong-3-bao-tap-windows\Cargo.toml` + PowerShell launch measurement (size `685,568` bytes verified via temp `--target-dir`; `WorkingSet64`, `PrivateMemorySize64`, `msedgewebview2` count pending user closing running PID 22876)
 **Dependencies:** Tasks 2–7
 **Files likely touched:**
 - `phong-3-bao-tap-windows/src/webview.rs` *(delete)*
@@ -156,7 +156,7 @@ Source spec: [SPEC.md](SPEC.md) | Plan: [plan.md](plan.md)
 **Estimated scope:** M (4 files)
 
 ### Checkpoint 3: Complete (V3 Verification)
-- [ ] `cargo test` passes for `phong-3-bao-tap-engine` and `phong-3-bao-tap-windows` (default & `--features debug_hook`)
-- [ ] `cargo clippy --all-targets -- -D warnings` passes with **0 warnings** on both crates (default & `--features debug_hook`)
-- [ ] Release binary `< 1,261,056` bytes, `0` `msedgewebview2.exe` processes, idle `WorkingSet64 ≤ 8 MiB`, `PrivateMemorySize64 ≤ 3 MiB`
+- [x] `cargo test` passes for `phong-3-bao-tap-engine` and `phong-3-bao-tap-windows` (default & `--features debug_hook`)
+- [x] `cargo clippy --all-targets -- -D warnings` passes with **0 warnings** on both crates (default & `--features debug_hook`)
+- [ ] Release binary `< 1,261,056` bytes (`685,568` bytes verified), `0` `msedgewebview2.exe` processes, idle `WorkingSet64 ≤ 8 MiB`, `PrivateMemorySize64 ≤ 3 MiB` *(live launch RAM/process benchmark pending user closing running PID 22876)*
 - [ ] Manual Windows desktop smoke check: verify compact vertical-stack Config window (no wrapping or wasted whitespace, Common Controls v6 styling), UIPI notice, `Loại trừ`, `Chuyển mã`, `Gán phím` capture, `Bảng mã theo app`, `Gõ tắt` (Vietnamese typing without macro self-expansion, search, EVKey import/export), and repeated open/close RAM drop
