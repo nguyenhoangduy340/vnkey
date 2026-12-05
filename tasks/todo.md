@@ -137,8 +137,8 @@ Source plan: [tasks/plan.md](./plan.md) | Source spec: [SPEC.md](../SPEC.md)
 ## Task 7: Implement `UiKitMac` & `SettingsWindowController` (Config window + `SMAppService`)
 **Description:** Implement `UiKitMac.swift` (shared pure-AppKit vertical-stack, `NSBox`, label/combo/button/status helpers with `isReleasedWhenClosed = false` and `windowWillClose` cleanup) and `SettingsWindowController.swift` (`Phong 3 Bão Táp <VERSION>` compact Config window mirroring `gui.rs`: `Bảng mã & Kiểu gõ`, 5 `Tùy chọn` checkboxes including `SMAppService.mainApp` with error handling, 3 `Công cụ` buttons `Loại trừ` / `Gán phím` / `Gõ tắt...`, Accessibility status notice + `"Kiểm tra / Bật quyền"`, `Đóng` / `Thoát`).
 **Acceptance criteria:**
-- [ ] Config window opens on startup, mirrors `gui.rs` layout and controls 1-to-1, and syncs live with `MenuBarController`.
-- [ ] Closing the Config window clears `AppDelegate`'s reference (`= nil`) so ARC frees all `NSView` memory.
+- [x] Config window opens on startup, mirrors `gui.rs` layout and controls 1-to-1, and syncs live with `MenuBarController`.
+- [x] Closing the Config window clears `AppDelegate`'s reference (`= nil`) so ARC frees all `NSView` memory.
 **Verification:**
 - [ ] Build succeeds on `macos-latest` CI / Mac: `swift build --package-path phong-3-bao-tap-macos`
 **Dependencies:** Task 6
