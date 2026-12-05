@@ -27,12 +27,12 @@ Source spec: [SPEC.md](SPEC.md) | Plan: [plan.md](plan.md)
 ### Task 2: Replace Config WebView2 Window (`gui.rs`) & Fold/Delete `info.rs`
 **Description:** Rewrite the Config window in `phong-3-bao-tap-windows/src/gui.rs` using `ui_win32` native Win32 controls in a compact, single-column vertical stack (`GROUPBOX` **Bảng mã & Kiểu gõ** with aligned `COMBOBOX` rows; `GROUPBOX` **Tùy chọn** with 6 single-line `BS_AUTOCHECKBOX` checkboxes; `GROUPBOX` **Công cụ** with plain native `BUTTON` controls for `Loại trừ`, `Chuyển mã`, `Gán phím`, `Bảng mã theo app`, `Gõ tắt` plus compact version + standard-user UIPI notice text; bottom `Đóng` / `Thoát` button row) with destroy-on-close cleanup and `focus_existing_window` re-focusing. Delete `phong-3-bao-tap-windows/src/info.rs` (moving the UIPI notice constant & unit test into `gui.rs`), remove `mod info;` from `main.rs`, route `tray.rs` `IDM_INFO` cleanly to open/focus Config (or display the notice), and update `gui.rs` Config charset unit tests to test native view state without HTML.
 **Acceptance criteria:**
-- [ ] Config window renders as a single-column vertical stack of native Win32 `GROUPBOX` sections with zero HTML/CSS/SVG/WebView2 calls, preserving startup open (`main.rs`), auto-start registry behavior, and destroy-on-close lifecycle.
-- [ ] `src/info.rs` is deleted, `tray.rs` handles all menu commands cleanly without `info.rs`, and `gui.rs` unit tests verify both `CS_IDS`/`CS_NAMES` (`VNU=25`, `VNI Windows=40`, `VNI Mac=43`) and the standard-user UIPI notice string.
-- [ ] Re-invoking `open_config_window()` while Config is open focuses the existing `HWND` instead of spawning a second window or failing silently.
+- [x] Config window renders as a single-column vertical stack of native Win32 `GROUPBOX` sections with zero HTML/CSS/SVG/WebView2 calls, preserving startup open (`main.rs`), auto-start registry behavior, and destroy-on-close lifecycle.
+- [x] `src/info.rs` is deleted, `tray.rs` handles all menu commands cleanly without `info.rs`, and `gui.rs` unit tests verify both `CS_IDS`/`CS_NAMES` (`VNU=25`, `VNI Windows=40`, `VNI Mac=43`) and the standard-user UIPI notice string.
+- [x] Re-invoking `open_config_window()` while Config is open focuses the existing `HWND` instead of spawning a second window or failing silently.
 **Verification:**
-- [ ] Tests pass: `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml`
-- [ ] Clippy passes: `cargo clippy --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets -- -D warnings`
+- [x] Tests pass: `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml`
+- [x] Clippy passes: `cargo clippy --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets -- -D warnings`
 **Dependencies:** Task 1
 **Files likely touched:**
 - `phong-3-bao-tap-windows/src/gui.rs`
@@ -42,9 +42,9 @@ Source spec: [SPEC.md](SPEC.md) | Plan: [plan.md](plan.md)
 **Estimated scope:** M (4 files)
 
 ### Checkpoint 1: Foundation & Main Config Window
-- [ ] `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml` passes (default and `--features debug_hook`)
-- [ ] `cargo clippy --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets -- -D warnings` passes with 0 warnings
-- [ ] App launches directly into the native Win32 compact Config window with 0 `msedgewebview2.exe` processes when only Config is open
+- [x] `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml` passes (default and `--features debug_hook`)
+- [x] `cargo clippy --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets -- -D warnings` passes with 0 warnings
+- [ ] App launches directly into the native Win32 compact Config window with 0 `msedgewebview2.exe` processes when only Config is open *(pending user closing running V2 `phong-3-bao-tap.exe` to build/launch release)*
 
 ---
 

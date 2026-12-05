@@ -49,10 +49,10 @@ Detailed acceptance criteria, verification commands, dependencies, and file list
 
 ### Phase 1: Foundation & Main Config Window
 - [x] Task 1: Add Common Controls v6 manifest, `Win32_UI_Controls` Cargo feature, and shared `ui_win32.rs` foundation
-- [ ] Task 2: Replace Config WebView2 UI with compact vertical-stack Win32 window (`gui.rs`), fold/delete `info.rs`, and route `tray.rs` `IDM_INFO`
+- [x] Task 2: Replace Config WebView2 UI with compact vertical-stack Win32 window (`gui.rs`), fold/delete `info.rs`, and route `tray.rs` `IDM_INFO`
 
 ### Checkpoint 1: Foundation & Config Window
-- [ ] Workspace compiles cleanly under default and `--features debug_hook`; `ui_win32` and `gui` unit tests pass; Config window renders compact vertical stack with UIPI notice and zero `info.rs` dependencies
+- [x] Workspace compiles cleanly under default and `--features debug_hook`; `ui_win32` and `gui` unit tests pass; Config window code uses compact vertical stack with UIPI notice and zero `info.rs` dependencies (desktop launch check pending running V2 instance exit)
 
 ### Phase 2: Core Tool Dialogs (`Gõ tắt`, `Loại trừ`, `Chuyển mã`)
 - [ ] Task 3: Replace `Gõ tắt` WebView2 dialog with native Win32 `SysListView32` + `EDIT` dialog (`gui.rs`) and enable hook Vietnamese typing with macro suppression (`hook.rs`, `send.rs`)

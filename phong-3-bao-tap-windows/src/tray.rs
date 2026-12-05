@@ -369,7 +369,7 @@ pub fn handle_menu_command(hwnd: HWND, id: u16) {
         }
         IDM_INFO => {
             drop(guard);
-            crate::info::open_info_window();
+            crate::gui::open_config_window();
         }
         IDM_HOTKEY => {
             drop(guard);
