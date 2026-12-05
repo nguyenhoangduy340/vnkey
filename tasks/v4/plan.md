@@ -57,7 +57,7 @@ See [tasks/v4/todo.md](./todo.md) for detailed acceptance criteria, exact files 
 - [x] `ede-fonts/` and `phong-3-bao-tap-engine/src/app_charset.rs` are deleted
 
 ### Phase 2: Windows App (`phong-3-bao-tap-windows`) — UI, Hook & Core
-- [ ] Task 4: Update `gui.rs` and `tray.rs` for v4 removals, 3-button tool row, and `SimpleTelex` default
+- [x] Task 4: Update `gui.rs` and `tray.rs` for v4 removals, 3-button tool row, and `SimpleTelex` default
 - [ ] Task 5: Update `hotkey.rs`, `hook.rs`, and `debug_log.rs` to remove `Chuyển mã` hotkey, per-app charset lookup, `eprintln!`, and log `input_method`/`TelexW` behavior
 - [ ] Task 6: Update `main.rs`, `config.rs`, and `Cargo.toml`, and delete Windows `converter.rs` & `app_charset.rs`
 

@@ -99,12 +99,12 @@ Source plan: [tasks/v4/plan.md](./plan.md) | Source spec: [tasks/v4/SPEC.md](./S
 **Description:** Update `gui.rs` and `tray.rs` to import relocated helpers from `phong_3_bao_tap_engine::{charset, input}`, remove all `Tiếng Tây Nguyên` (`ede_mode`), `Chuyển mã`, `Bảng mã theo app`, `VIQR` input method, and `MS Vietnamese` controls/menu items, make `ID_CHK_SPELL..=ID_CHK_AUTOSTART` contiguous (`103..=107`), rebalance `ConfigLayout` to 5 checkboxes and a single 3-button row (`Loại trừ`, `Gán phím`, `Gõ tắt...`), default `load_config_view_state` fallback `im` to `1`, and update `gui.rs` layout/mapping tests.
 
 **Acceptance criteria:**
-- [ ] `gui.rs` has 5 contiguous option checkboxes (`chk_options: [RectPx; 5]`), 3 balanced single-row tool buttons (`btn_tools: [RectPx; 3]`), fallback `im = 1`, and updated `ConfigLayout` + `DrawTextW` fit unit tests.
-- [ ] `tray.rs` `Kiểu gõ` submenu contains only `Telex`, `Simple Telex`, and `VNI` (using explicit ID matching instead of `IDM_IM_TELEX + im as u16`), `Tùy chọn` omits `Tiếng Tây Nguyên`, main menu omits `Chuyển mã` and `Bảng mã theo app`, and `Bảng mã` retains all 12 charsets including `IDM_CS_VIQR`.
-- [ ] Neither `gui.rs` nor `tray.rs` references `ede_mode`, `converter`, `app_charset`, `IDM_IM_VIQR`, or `IDM_IM_MSVI`.
+- [x] `gui.rs` has 5 contiguous option checkboxes (`chk_options: [RectPx; 5]`), 3 balanced single-row tool buttons (`btn_tools: [RectPx; 3]`), fallback `im = 1`, and updated `ConfigLayout` + `DrawTextW` fit unit tests.
+- [x] `tray.rs` `Kiểu gõ` submenu contains only `Telex`, `Simple Telex`, and `VNI` (using explicit ID matching instead of `IDM_IM_TELEX + im as u16`), `Tùy chọn` omits `Tiếng Tây Nguyên`, main menu omits `Chuyển mã` and `Bảng mã theo app`, and `Bảng mã` retains all 12 charsets including `IDM_CS_VIQR`.
+- [x] Neither `gui.rs` nor `tray.rs` references `ede_mode`, `converter`, `app_charset`, `IDM_IM_VIQR`, or `IDM_IM_MSVI`.
 
 **Verification:**
-- [ ] Manual check: Inspect `ConfigLayout::compute(96)` and `ConfigLayout::compute(144)` math to verify equal 3-button row widths (`~92px` at 96 DPI) with no overlap.
+- [x] Manual check: Inspect `ConfigLayout::compute(96)` and `ConfigLayout::compute(144)` math to verify equal 3-button row widths (`~92px` at 96 DPI) with no overlap.
 - [ ] Build/test deferred to Checkpoint 2 (immediately after Task 6 finishes decoupling `main.rs`/`config.rs`).
 
 **Dependencies:** Task 1, Task 2, Task 3

@@ -2,7 +2,8 @@
 
 use crate::ui_win32::{self, RectPx, UiFont, VerticalStack};
 use crate::ENGINE;
-use phong_3_bao_tap_engine::app_charset::{CS_NAMES, IM_NAMES, cs_index, cs_value};
+use phong_3_bao_tap_engine::charset::{CS_NAMES, cs_index, cs_value};
+use phong_3_bao_tap_engine::input::IM_NAMES;
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -50,7 +51,6 @@ struct ConfigViewState {
     spell: bool,
     free: bool,
     modern: bool,
-    ede: bool,
     macro_en: bool,
     auto_start: bool,
 }
@@ -71,9 +71,9 @@ struct ConfigLayout {
     lbl_im: RectPx,
     cb_im: RectPx,
     grp_options: RectPx,
-    chk_options: [RectPx; 6],
+    chk_options: [RectPx; 5],
     grp_tools: RectPx,
-    btn_tools: [RectPx; 5],
+    btn_tools: [RectPx; 3],
     lbl_uipi: RectPx,
     btn_close: RectPx,
     btn_exit: RectPx,
@@ -107,22 +107,22 @@ impl ConfigLayout {
             (lbl_im, cb_im) = VerticalStack::split_row(r2, lbl_w, s(6));
         });
 
-        let mut chk_options = [RectPx { x: 0, y: 0, w: 0, h: 0 }; 6];
+        let mut chk_options = [RectPx { x: 0, y: 0, w: 0, h: 0 }; 5];
         let grp_options = stack.add_group(title_pad, pad, chk_gap, |inner| {
             for slot in &mut chk_options {
                 *slot = inner.add_row(chk_h);
             }
         });
 
-        let mut btn_tools = [RectPx { x: 0, y: 0, w: 0, h: 0 }; 5];
+        let mut btn_tools = [RectPx { x: 0, y: 0, w: 0, h: 0 }; 3];
         let mut lbl_uipi = RectPx { x: 0, y: 0, w: 0, h: 0 };
         let grp_tools = stack.add_group(title_pad, pad, inner_gap, |inner| {
             let r1 = inner.add_row(tool_h);
-            let half = (r1.w - inner_gap) / 2;
-            (btn_tools[0], btn_tools[1]) = VerticalStack::split_row(r1, half, inner_gap);
-            let r2 = inner.add_row(tool_h);
-            (btn_tools[2], btn_tools[3]) = VerticalStack::split_row(r2, half, inner_gap);
-            btn_tools[4] = inner.add_row(tool_h);
+            let btn_w = (r1.w - inner_gap * 2) / 3;
+            let last_w = r1.w - (btn_w + inner_gap) * 2;
+            btn_tools[0] = RectPx { x: r1.x, y: r1.y, w: btn_w, h: r1.h };
+            btn_tools[1] = RectPx { x: r1.x + btn_w + inner_gap, y: r1.y, w: btn_w, h: r1.h };
+            btn_tools[2] = RectPx { x: r1.x + (btn_w + inner_gap) * 2, y: r1.y, w: last_w, h: r1.h };
             lbl_uipi = inner.add_row(s(40));
         });
 
@@ -154,16 +154,13 @@ const ID_CB_IM: i32 = 102;
 const ID_CHK_SPELL: i32 = 103;
 const ID_CHK_FREE: i32 = 104;
 const ID_CHK_MODERN: i32 = 105;
-const ID_CHK_EDE: i32 = 106;
-const ID_CHK_MACRO: i32 = 107;
-const ID_CHK_AUTOSTART: i32 = 108;
-const ID_BTN_BLACKLIST: i32 = 109;
-const ID_BTN_CONVERTER: i32 = 110;
-const ID_BTN_HOTKEY: i32 = 111;
-const ID_BTN_APPCS: i32 = 112;
-const ID_BTN_MACRO: i32 = 113;
-const ID_BTN_CLOSE: i32 = 114;
-const ID_BTN_EXIT: i32 = 115;
+const ID_CHK_MACRO: i32 = 106;
+const ID_CHK_AUTOSTART: i32 = 107;
+const ID_BTN_BLACKLIST: i32 = 108;
+const ID_BTN_HOTKEY: i32 = 109;
+const ID_BTN_MACRO: i32 = 110;
+const ID_BTN_CLOSE: i32 = 111;
+const ID_BTN_EXIT: i32 = 112;
 
 struct ConfigWindowState {
     _font: UiFont,
@@ -172,7 +169,7 @@ struct ConfigWindowState {
 }
 
 fn load_config_view_state() -> ConfigViewState {
-    let (im, cs, spell, free, modern, ede, macro_en) = {
+    let (im, cs, spell, free, modern, macro_en) = {
         let g = ENGINE.lock().unwrap_or_else(|e| e.into_inner());
         match g.as_ref() {
             Some(s) => (
@@ -181,10 +178,9 @@ fn load_config_view_state() -> ConfigViewState {
                 s.spell_check,
                 s.free_marking,
                 s.modern_style,
-                s.ede_mode,
                 s.macro_enabled,
             ),
-            None => (0, 1, true, true, true, false, false),
+            None => (1, 1, true, true, true, false),
         }
     };
     ConfigViewState {
@@ -193,7 +189,6 @@ fn load_config_view_state() -> ConfigViewState {
         spell,
         free,
         modern,
-        ede,
         macro_en,
         auto_start: is_auto_start_enabled(),
     }
@@ -269,7 +264,6 @@ fn handle_config_command(
                         ID_CHK_SPELL => s.spell_check = checked,
                         ID_CHK_FREE => s.free_marking = checked,
                         ID_CHK_MODERN => s.modern_style = checked,
-                        ID_CHK_EDE => s.ede_mode = checked,
                         ID_CHK_MACRO => s.macro_enabled = checked,
                         _ => {}
                     }
@@ -279,9 +273,7 @@ fn handle_config_command(
             crate::config::save();
         }
         ID_BTN_BLACKLIST if notify == BN_CLICKED_CODE => crate::blacklist::open_blacklist_window(),
-        ID_BTN_CONVERTER if notify == BN_CLICKED_CODE => crate::converter::open_converter_window(),
         ID_BTN_HOTKEY if notify == BN_CLICKED_CODE => crate::hotkey::open_hotkey_window(),
-        ID_BTN_APPCS if notify == BN_CLICKED_CODE => crate::app_charset::open_app_charset_window(),
         ID_BTN_MACRO if notify == BN_CLICKED_CODE => crate::macro_gui::open_macro_window(),
         _ => {}
     }
@@ -425,7 +417,6 @@ fn run_config() {
         (ID_CHK_SPELL, "Kiểm tra chính tả", cfg.spell),
         (ID_CHK_FREE, "Bỏ dấu tự do", cfg.free),
         (ID_CHK_MODERN, "Kiểu mới (oà, uý)", cfg.modern),
-        (ID_CHK_EDE, "Tiếng Tây Nguyên (Êđê)", cfg.ede),
         (ID_CHK_MACRO, "Gõ tắt (Auto-text)", cfg.macro_en),
         (ID_CHK_AUTOSTART, "Khởi động cùng Windows", cfg.auto_start),
     ];
@@ -451,9 +442,7 @@ fn run_config() {
     ui_win32::create_child(hwnd, btn_class, "Công cụ", grp_style, WINDOW_EX_STYLE::default(), layout.grp_tools, 0, &font, hinstance);
     let tool_defs = [
         (ID_BTN_BLACKLIST, "Loại trừ"),
-        (ID_BTN_CONVERTER, "Chuyển mã"),
         (ID_BTN_HOTKEY, "Gán phím"),
-        (ID_BTN_APPCS, "Bảng mã theo app"),
         (ID_BTN_MACRO, "Gõ tắt..."),
     ];
     for (idx, (id, label)) in tool_defs.into_iter().enumerate() {
@@ -509,27 +498,28 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_gui_charset_mapping_matches_app_charset() {
-        use phong_3_bao_tap_engine::app_charset::{CS_IDS, CS_NAMES};
+    fn test_gui_charset_and_im_mapping_matches_engine() {
+        use phong_3_bao_tap_engine::charset::{CS_IDS, CS_NAMES};
+        use phong_3_bao_tap_engine::input::IM_NAMES;
 
         assert_eq!(CS_IDS.len(), 12);
         assert_eq!(CS_NAMES.len(), 12);
+        assert_eq!(IM_NAMES, ["Telex", "Simple Telex", "VNI"]);
 
         for (idx, (&id, &name)) in CS_IDS.iter().zip(CS_NAMES.iter()).enumerate() {
             assert_eq!(cs_value(idx), id, "index {idx} ({name}) mapped to wrong charset id");
             assert_eq!(cs_index(id), idx, "charset id {id} ({name}) mapped to wrong dropdown index");
             let (sel_cs, sel_im) = config_combo_selections(&ConfigViewState {
-                im: 2,
+                im: 1,
                 cs: id,
                 spell: true,
                 free: true,
                 modern: true,
-                ede: false,
                 macro_en: false,
                 auto_start: false,
             });
             assert_eq!(sel_cs, idx, "wrong combo selection for {name}");
-            assert_eq!(sel_im, 2);
+            assert_eq!(sel_im, 1);
         }
 
         // Regression check for previously drifted indices 9..11
@@ -597,6 +587,32 @@ mod tests {
         // Checkboxes sit inside grp_options vertically without horizontal overlap
         for pair in layout.chk_options.windows(2) {
             assert!(pair[0].y + pair[0].h < pair[1].y);
+        }
+        // Three tool buttons sit on one horizontal row without overlap and fit their labels
+        assert_eq!(layout.btn_tools.len(), 3);
+        for pair in layout.btn_tools.windows(2) {
+            assert_eq!(pair[0].y, pair[1].y);
+            assert!(pair[0].x + pair[0].w < pair[1].x);
+        }
+        let body_font = UiFont::segoe_ui(96, 9, false);
+        for (rect, label) in layout.btn_tools.iter().zip(["Loại trừ", "Gán phím", "Gõ tắt..."]) {
+            let mut btn_wide = ui_win32::to_wide_null(label);
+            let mut btn_rc = RECT::default();
+            // SAFETY: Measures single-line button text width using a valid `HFONT`.
+            let text_w = unsafe {
+                let hdc = GetDC(HWND::default());
+                let prev = SelectObject(hdc, body_font.handle());
+                let len = btn_wide.len() - 1;
+                let _ = DrawTextW(hdc, &mut btn_wide[..len], &mut btn_rc, DT_CALCRECT);
+                let _ = SelectObject(hdc, prev);
+                let _ = ReleaseDC(HWND::default(), hdc);
+                btn_rc.right - btn_rc.left
+            };
+            assert!(
+                rect.w >= text_w + 12,
+                "button {label:?} width ({}) too narrow for text ({text_w})",
+                rect.w
+            );
         }
     }
 }

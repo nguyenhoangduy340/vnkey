@@ -17,8 +17,6 @@ const IDM_VIET_MODE: u16 = 100;
 const IDM_IM_TELEX: u16 = 200;
 const IDM_IM_STELEX: u16 = 201;
 const IDM_IM_VNI: u16 = 202;
-const IDM_IM_VIQR: u16 = 203;
-const IDM_IM_MSVI: u16 = 204;
 // Menu con bảng mã
 const IDM_CS_UNICODE: u16 = 250;
 const IDM_CS_UTF8: u16 = 251;
@@ -37,13 +35,10 @@ const IDM_OPT_SPELL: u16 = 300;
 const IDM_OPT_FREE: u16 = 301;
 const IDM_OPT_MODERN: u16 = 302;
 const IDM_CONFIG: u16 = 400;
-const IDM_CONVERTER: u16 = 401;
 const IDM_BLACKLIST: u16 = 402;
 const IDM_INFO: u16 = 403;
 const IDM_HOTKEY: u16 = 404;
-const IDM_APPCS: u16 = 405;
 const IDM_MACROTBL: u16 = 406;
-const IDM_OPT_EDE: u16 = 303;
 const IDM_OPT_MACRO: u16 = 304;
 const IDM_EXIT: u16 = 900;
 
@@ -142,7 +137,7 @@ fn show_context_menu(hwnd: HWND) {
         let menu = CreatePopupMenu().unwrap();
 
         // Đọc trạng thái hiện tại
-        let (viet_mode, im, cs, spell, free, modern, ede, macro_en) = {
+        let (viet_mode, im, cs, spell, free, modern, macro_en) = {
             let guard = match ENGINE.lock() {
                 Ok(g) => g,
                 Err(_) => return,
@@ -155,7 +150,6 @@ fn show_context_menu(hwnd: HWND) {
                     s.spell_check,
                     s.free_marking,
                     s.modern_style,
-                    s.ede_mode,
                     s.macro_enabled,
                 ),
                 None => return,
@@ -187,16 +181,14 @@ fn show_context_menu(hwnd: HWND) {
 
         // -- Menu con kiểu gõ --
         let im_sub = CreatePopupMenu().unwrap();
-        let im_items: [(u16, PCWSTR); 5] = [
-            (IDM_IM_TELEX, w!("Telex")),
-            (IDM_IM_STELEX, w!("Simple Telex")),
-            (IDM_IM_VNI, w!("VNI")),
-            (IDM_IM_VIQR, w!("VIQR")),
-            (IDM_IM_MSVI, w!("MS Vietnamese")),
+        let im_items: [(u16, i32, PCWSTR); 3] = [
+            (IDM_IM_TELEX, 0, w!("Telex")),
+            (IDM_IM_STELEX, 1, w!("Simple Telex")),
+            (IDM_IM_VNI, 2, w!("VNI")),
         ];
-        for (id, text) in &im_items {
+        for (id, im_val, text) in &im_items {
             let flags = MF_STRING
-                | if *id == IDM_IM_TELEX + im as u16 {
+                | if *im_val == im {
                     MF_CHECKED
                 } else {
                     MF_UNCHECKED
@@ -235,11 +227,10 @@ fn show_context_menu(hwnd: HWND) {
         AppendMenuW(menu, MF_SEPARATOR, 0, None).ok();
 
         // Tùy chọn
-        let opt_items: [(u16, PCWSTR, bool); 5] = [
+        let opt_items: [(u16, PCWSTR, bool); 4] = [
             (IDM_OPT_SPELL, w!("Kiểm tra chính tả"), spell),
             (IDM_OPT_FREE, w!("Bỏ dấu tự do"), free),
             (IDM_OPT_MODERN, w!("Kiểu mới (oà, uý)"), modern),
-            (IDM_OPT_EDE, w!("Tiếng Tây Nguyên (Êđê)"), ede),
             (IDM_OPT_MACRO, w!("Gõ tắt (Auto-text)"), macro_en),
         ];
         for (id, text, checked) in &opt_items {
@@ -252,14 +243,8 @@ fn show_context_menu(hwnd: HWND) {
         // Cửa sổ cấu hình
         AppendMenuW(menu, MF_STRING, IDM_CONFIG as usize, w!("⚙ Cấu hình...")).ok();
 
-        // Chuyển mã
-        AppendMenuW(menu, MF_STRING, IDM_CONVERTER as usize, w!("🔄 Chuyển bảng mã...")).ok();
-
         // Loại trừ
         AppendMenuW(menu, MF_STRING, IDM_BLACKLIST as usize, w!("🚫 Loại trừ ứng dụng...")).ok();
-
-        // Bảng mã theo app
-        AppendMenuW(menu, MF_STRING, IDM_APPCS as usize, w!("📋 Bảng mã theo app...")).ok();
 
         // Gõ tắt
         AppendMenuW(menu, MF_STRING, IDM_MACROTBL as usize, w!("📝 Gõ tắt...")).ok();
@@ -309,8 +294,6 @@ pub fn handle_menu_command(hwnd: HWND, id: u16) {
         IDM_IM_TELEX => { state.set_input_method(0); drop(guard); crate::config::save(); }
         IDM_IM_STELEX => { state.set_input_method(1); drop(guard); crate::config::save(); }
         IDM_IM_VNI => { state.set_input_method(2); drop(guard); crate::config::save(); }
-        IDM_IM_VIQR => { state.set_input_method(3); drop(guard); crate::config::save(); }
-        IDM_IM_MSVI => { state.set_input_method(4); drop(guard); crate::config::save(); }
         // Bảng mã
         IDM_CS_UNICODE => { state.output_charset = 0; drop(guard); crate::config::save(); }
         IDM_CS_UTF8 => { state.output_charset = 1; drop(guard); crate::config::save(); }
@@ -343,12 +326,6 @@ pub fn handle_menu_command(hwnd: HWND, id: u16) {
             drop(guard);
             crate::config::save();
         }
-        IDM_OPT_EDE => {
-            state.ede_mode = !state.ede_mode;
-            state.sync_options();
-            drop(guard);
-            crate::config::save();
-        }
         IDM_OPT_MACRO => {
             state.macro_enabled = !state.macro_enabled;
             state.sync_options();
@@ -358,10 +335,6 @@ pub fn handle_menu_command(hwnd: HWND, id: u16) {
         IDM_CONFIG => {
             drop(guard);
             crate::gui::open_config_window();
-        }
-        IDM_CONVERTER => {
-            drop(guard);
-            crate::converter::open_converter_window();
         }
         IDM_BLACKLIST => {
             drop(guard);
@@ -374,10 +347,6 @@ pub fn handle_menu_command(hwnd: HWND, id: u16) {
         IDM_HOTKEY => {
             drop(guard);
             crate::hotkey::open_hotkey_window();
-        }
-        IDM_APPCS => {
-            drop(guard);
-            crate::app_charset::open_app_charset_window();
         }
         IDM_MACROTBL => {
             drop(guard);
