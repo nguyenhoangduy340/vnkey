@@ -70,12 +70,12 @@ Source spec: [SPEC.md](SPEC.md) | Plan: [plan.md](plan.md)
 ### Task 4: Native Win32 `Loại trừ` Dialog (`blacklist.rs`)
 **Description:** Replace the WebView2 UI in `phong-3-bao-tap-windows/src/blacklist.rs` with a compact vertical-stacked native Win32 dialog (`LISTBOX` of blacklisted `.exe` names, `EDIT` input + `Thêm` button, `Chọn bằng chuột (1.5s)` / `Xóa mục chọn` / `Đóng` buttons, and status `STATIC`). Keep the mouse-pick (`pick`) 1.5s background thread posting results safely back to the dialog `HWND` (guarded by `IsWindow`), keep `BLACKLIST`, `is_foreground_blacklisted`, `get_foreground_exe_cached`, `invalidate_cache`, and existing cache tests intact, and add unit tests for blacklist add/remove normalization helpers.
 **Acceptance criteria:**
-- [ ] `blacklist.rs` contains zero HTML/CSS/SVG/JS/WebView2 dependencies and destroys its `HWND`/GDI resources on close.
-- [ ] Add, remove, and 1.5s cursor-pick (`get_exe_under_cursor`) update the `LISTBOX`, `BLACKLIST`, cache invalidation, and `config::save()`, safely ignoring updates if the dialog closes mid-pick.
-- [ ] Existing foreground-cache tests and new blacklist helper unit tests pass.
+- [x] `blacklist.rs` contains zero HTML/CSS/SVG/JS/WebView2 dependencies and destroys its `HWND`/GDI resources on close.
+- [x] Add, remove, and 1.5s cursor-pick (`get_exe_under_cursor`) update the `LISTBOX`, `BLACKLIST`, cache invalidation, and `config::save()`, safely ignoring updates if the dialog closes mid-pick.
+- [x] Existing foreground-cache tests and new blacklist helper unit tests pass.
 **Verification:**
-- [ ] Tests pass: `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml`
-- [ ] Clippy passes: `cargo clippy --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets -- -D warnings`
+- [x] Tests pass: `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml`
+- [x] Clippy passes: `cargo clippy --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets -- -D warnings`
 **Dependencies:** Task 1
 **Files likely touched:**
 - `phong-3-bao-tap-windows/src/blacklist.rs`

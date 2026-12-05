@@ -15,10 +15,11 @@ use windows::Win32::UI::Controls::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     AdjustWindowRectEx, CreateWindowExW, GetMessageW, GetSystemMetrics, GetWindowLongPtrW,
-    IsDialogMessageW, IsIconic, IsWindow, LoadCursorW, LoadIconW, RegisterClassW, SendMessageW,
-    SetForegroundWindow, SetWindowLongPtrW, ShowWindow, TranslateMessage, DispatchMessageW,
-    CS_HREDRAW, CS_VREDRAW, GWLP_USERDATA, IDC_ARROW, MSG, SM_CXSCREEN,
-    SM_CYSCREEN, SW_RESTORE, WINDOW_EX_STYLE, WINDOW_STYLE, WM_SETFONT, WNDCLASSW, WNDPROC,
+    GetWindowTextLengthW, GetWindowTextW, IsDialogMessageW, IsIconic, IsWindow, LoadCursorW,
+    LoadIconW, RegisterClassW, SendMessageW, SetForegroundWindow, SetWindowLongPtrW,
+    SetWindowTextW, ShowWindow, TranslateMessage, DispatchMessageW, CS_HREDRAW, CS_VREDRAW,
+    GWLP_USERDATA, IDC_ARROW, MSG, SM_CXSCREEN, SM_CYSCREEN, SW_RESTORE, WINDOW_EX_STYLE,
+    WINDOW_STYLE, WM_SETFONT, WNDCLASSW, WNDPROC,
 };
 
 static COMCTL_INIT: Once = Once::new();
@@ -437,6 +438,31 @@ pub unsafe fn take_user_data<T>(hwnd: HWND) -> Option<Box<T>> {
     } else {
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
         Some(Box::from_raw(ptr))
+    }
+}
+
+/// Read UTF-8 text from a Win32 control `HWND`.
+#[allow(dead_code)]
+pub fn get_window_text(hwnd: HWND) -> String {
+    // SAFETY: `hwnd` is a valid control `HWND` owned by the calling thread.
+    unsafe {
+        let len = GetWindowTextLengthW(hwnd);
+        if len <= 0 {
+            return String::new();
+        }
+        let mut buf = vec![0u16; (len as usize) + 1];
+        let copied = GetWindowTextW(hwnd, &mut buf);
+        String::from_utf16_lossy(&buf[..copied as usize])
+    }
+}
+
+/// Set UTF-8 text on a Win32 control `HWND`.
+#[allow(dead_code)]
+pub fn set_window_text(hwnd: HWND, text: &str) {
+    let wide = to_wide_null(text);
+    // SAFETY: `hwnd` is a valid control `HWND` and `wide` is null-terminated UTF-16.
+    unsafe {
+        let _ = SetWindowTextW(hwnd, PCWSTR(wide.as_ptr()));
     }
 }
 

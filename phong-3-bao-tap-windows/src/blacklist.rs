@@ -1,7 +1,7 @@
-//! Cửa sổ loại trừ ứng dụng — tao + wry.
+//! Cửa sổ loại trừ ứng dụng (native Win32).
 
-use crate::webview::{self, UiEvent};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use crate::ui_win32::{self, RectPx, UiFont, VerticalStack};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU64, Ordering};
 use std::sync::{LazyLock, Mutex, TryLockError};
 
 use windows::Win32::Foundation::*;
@@ -13,6 +13,8 @@ pub static BLACKLIST: LazyLock<Mutex<Vec<String>>> =
     LazyLock::new(|| Mutex::new(Vec::new()));
 
 static BL_OPEN: AtomicBool = AtomicBool::new(false);
+static BL_HWND: AtomicIsize = AtomicIsize::new(0);
+static BL_PICK_BUSY: AtomicBool = AtomicBool::new(false);
 static CACHE_GEN: AtomicU64 = AtomicU64::new(0);
 static FG_CACHE: LazyLock<Mutex<ForegroundCache>> =
     LazyLock::new(|| Mutex::new(ForegroundCache::default()));
@@ -200,155 +202,493 @@ pub fn get_exe_under_cursor() -> Option<String> {
     }
 }
 
-fn add_to_blacklist(name: &str) {
-    {
-        let mut list = BLACKLIST.lock().unwrap_or_else(|e| e.into_inner());
-        if !list.iter().any(|b| b.eq_ignore_ascii_case(name)) {
-            list.push(name.to_string());
-        }
+fn normalize_blacklist_entry(raw: &str) -> Option<String> {
+    let trimmed = raw.trim().to_ascii_lowercase();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed)
     }
-    invalidate_cache();
 }
 
-fn remove_from_blacklist(idx: usize) {
-    {
-        let mut list = BLACKLIST.lock().unwrap_or_else(|e| e.into_inner());
-        if idx < list.len() {
-            list.remove(idx);
-        }
+fn add_entry_to_vec(list: &mut Vec<String>, raw: &str) -> bool {
+    let Some(name) = normalize_blacklist_entry(raw) else {
+        return false;
+    };
+    if list.iter().any(|b| b.eq_ignore_ascii_case(&name)) {
+        return false;
     }
-    invalidate_cache();
+    list.push(name);
+    true
 }
 
-// ── Cửa sổ WebView ──────────────────────────────────────────────────────
+fn remove_entry_from_vec(list: &mut Vec<String>, idx: usize) -> Option<String> {
+    if idx < list.len() {
+        Some(list.remove(idx))
+    } else {
+        None
+    }
+}
+
+fn add_to_blacklist(name: &str) -> bool {
+    let added = {
+        let mut list = BLACKLIST.lock().unwrap_or_else(|e| e.into_inner());
+        add_entry_to_vec(&mut list, name)
+    };
+    invalidate_cache();
+    added
+}
+
+fn remove_from_blacklist(idx: usize) -> Option<String> {
+    let removed = {
+        let mut list = BLACKLIST.lock().unwrap_or_else(|e| e.into_inner());
+        remove_entry_from_vec(&mut list, idx)
+    };
+    invalidate_cache();
+    removed
+}
+
+fn is_blacklist_window_alive_with<F: FnOnce(isize) -> bool>(
+    bl_open: bool,
+    owner_hwnd: isize,
+    is_window: F,
+) -> bool {
+    bl_open && owner_hwnd != 0 && is_window(owner_hwnd)
+}
+
+fn is_blacklist_window_alive(owner_hwnd: isize) -> bool {
+    is_blacklist_window_alive_with(BL_OPEN.load(Ordering::Acquire), owner_hwnd, |h| {
+        // SAFETY: `IsWindow` safely validates whether `HWND` is still alive.
+        unsafe { IsWindow(HWND(h as *mut std::ffi::c_void)).as_bool() }
+    })
+}
+
+// ── Cửa sổ Win32 ───────────────────────────────────────────────────────────
 
 pub fn open_blacklist_window() {
-    if BL_OPEN.swap(true, Ordering::SeqCst) { return; }
+    if ui_win32::focus_existing_window(&BL_HWND) {
+        return;
+    }
+    if BL_OPEN.swap(true, Ordering::SeqCst) {
+        return;
+    }
     std::thread::spawn(|| {
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run_blacklist));
-        if let Err(e) = r { eprintln!("[blacklist] panic: {e:?}"); }
+        if let Err(e) = r {
+            eprintln!("[blacklist] panic: {e:?}");
+        }
+        BL_HWND.store(0, Ordering::SeqCst);
         BL_OPEN.store(false, Ordering::Relaxed);
     });
 }
 
-fn list_json() -> String {
-    let list = BLACKLIST.lock().unwrap_or_else(|e| e.into_inner());
-    webview::json_for_script(&*list)
+#[derive(Debug, Clone, Copy)]
+struct BlacklistLayout {
+    client_w: i32,
+    client_h: i32,
+    grp_list: RectPx,
+    lb_apps: RectPx,
+    edt_exe: RectPx,
+    btn_add: RectPx,
+    btn_pick: RectPx,
+    btn_remove: RectPx,
+    btn_close: RectPx,
+    lbl_status: RectPx,
 }
 
-fn build_html() -> String {
-    let body = r##"
-<div class="container" style="height:100vh;display:flex;flex-direction:column">
-  <div style="display:flex;align-items:center;gap:8px;margin-bottom:2px">
-    <div style="width:28px;height:28px;background:var(--danger);border-radius:6px;display:flex;align-items:center;justify-content:center">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
-    </div>
-    <div style="font-weight:600;font-size:14px">Loại trừ ứng dụng</div>
-  </div>
+impl BlacklistLayout {
+    fn compute(dpi: u32) -> Self {
+        let s = |px| ui_win32::scale_px(px, dpi);
+        let client_w = s(348);
+        let margin = s(8);
+        let gap = s(6);
+        let title_pad = s(16);
+        let pad = s(7);
 
-  <div class="group" style="flex:1;display:flex;flex-direction:column;min-height:0">
-    <div class="group-title">Danh sách</div>
-    <div class="list-box" id="listbox" style="flex:1;max-height:none;overflow-y:auto"></div>
-  </div>
+        let mut stack = VerticalStack::new(client_w, margin, gap);
 
-  <div style="display:flex;gap:8px;align-items:center">
-    <input type="text" id="inp" placeholder="Tên file .exe (vd: notepad.exe)" style="flex:1"
-           onkeydown="if(event.key==='Enter')addApp()">
-    <button onclick="addApp()" style="min-width:60px">Thêm</button>
-  </div>
+        let mut lb_apps = RectPx { x: 0, y: 0, w: 0, h: 0 };
+        let grp_list = stack.add_group(title_pad, pad, s(4), |inner| {
+            lb_apps = inner.add_row(s(160));
+        });
 
-  <div style="display:flex;gap:8px">
-    <button class="full" onclick="cmd({cmd:'pick'})" style="gap:6px">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/><line x1="12" y1="2" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="22"/><line x1="2" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="22" y2="12"/></svg> Chọn bằng chuột
-    </button>
-    <button class="full danger" onclick="removeSelected()">Xóa mục chọn</button>
-    <button onclick="cmd({cmd:'close'})">Đóng</button>
-  </div>
+        let add_row = stack.add_row(s(22));
+        let add_w = s(64);
+        let (edt_exe, btn_add) =
+            VerticalStack::split_row(add_row, (add_row.w - add_w - gap).max(0), gap);
 
-  <div id="status" class="status"></div>
-</div>
-"##;
+        let btn_row = stack.add_row(s(25));
+        let pick_w = s(146);
+        let rem_w = s(102);
+        let (btn_pick, rest) = VerticalStack::split_row(btn_row, pick_w, gap);
+        let (btn_remove, btn_close) = VerticalStack::split_row(rest, rem_w, gap);
 
-    let script = format!(r#"
-var selected = -1;
-function esc(s) {{ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }}
-function renderList(items) {{
-    var box = document.getElementById('listbox');
-    if (!items.length) {{ box.innerHTML = '<div class="empty">Chưa có ứng dụng nào</div>'; return; }}
-    box.innerHTML = items.map(function(name, i) {{
-        return '<div class="item'+(i===selected?' selected':'')+'" onclick="selectItem('+i+')">'+esc(name)+'</div>';
-    }}).join('');
-}}
-function selectItem(i) {{ selected = (selected === i ? -1 : i); renderList(currentList); }}
-var currentList = {init};
-renderList(currentList);
-function addApp() {{
-    var inp = document.getElementById('inp');
-    var name = inp.value.trim();
-    if (!name) return;
-    inp.value = ''; cmd({{cmd:'add', name:name}});
-}}
-function removeSelected() {{
-    if (selected < 0) return; cmd({{cmd:'remove', idx:selected}});
-    selected = -1;
-}}
-function updateList(items) {{ currentList = items; renderList(items); }}
-function setStatus(msg) {{ document.getElementById('status').textContent = msg; }}
-"#, init = list_json());
+        let lbl_status = stack.add_row(s(16));
 
-    webview::html(body, &script)
+        Self {
+            client_w,
+            client_h: stack.total_height(),
+            grp_list,
+            lb_apps,
+            edt_exe,
+            btn_add,
+            btn_pick,
+            btn_remove,
+            btn_close,
+            lbl_status,
+        }
+    }
 }
 
-fn handle_ipc(body: &str, proxy: tao::event_loop::EventLoopProxy<UiEvent>) {
-    let msg: serde_json::Value = match serde_json::from_str(body) {
-        Ok(v) => v, Err(_) => return,
-    };
-    let cmd = msg["cmd"].as_str().unwrap_or("");
-    match cmd {
-        "add" => {
-            let name = msg["name"].as_str().unwrap_or("").trim().to_lowercase();
-            if name.is_empty() { return; }
-            add_to_blacklist(&name);
-            crate::config::save();
-            let _ = proxy.send_event(UiEvent::Eval(format!("updateList({})", list_json())));
+const ID_BL_LB: i32 = 301;
+const ID_BL_EDT: i32 = 302;
+const ID_BL_BTN_ADD: i32 = 303;
+const ID_BL_BTN_PICK: i32 = 304;
+const ID_BL_BTN_REMOVE: i32 = 305;
+const ID_BL_BTN_CLOSE: i32 = 306;
+
+const WM_BL_PICK_RESULT: u32 = WM_APP + 1;
+
+struct BlacklistWindowState {
+    _font: UiFont,
+    _small_font: UiFont,
+    lb_apps: HWND,
+    edt_exe: HWND,
+    lbl_status: HWND,
+    status_is_err: bool,
+}
+
+fn set_bl_status(state: &mut BlacklistWindowState, msg: &str, is_err: bool) {
+    use windows::Win32::Graphics::Gdi::InvalidateRect;
+    state.status_is_err = is_err;
+    ui_win32::set_window_text(state.lbl_status, msg);
+    // SAFETY: Forces `WM_CTLCOLORSTATIC` redraw for status color change.
+    unsafe {
+        let _ = InvalidateRect(state.lbl_status, None, true);
+    }
+}
+
+fn refresh_blacklist_box(lb_apps: HWND) {
+    let items: Vec<String> = BLACKLIST
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+
+    // SAFETY: Updates the `LISTBOX` owned by this thread using null-terminated UTF-16 strings.
+    unsafe {
+        SendMessageW(lb_apps, LB_RESETCONTENT, WPARAM(0), LPARAM(0));
+        for item in &items {
+            let witem = ui_win32::to_wide_null(item);
+            SendMessageW(lb_apps, LB_ADDSTRING, WPARAM(0), LPARAM(witem.as_ptr() as isize));
         }
-        "remove" => {
-            let idx = msg["idx"].as_i64().unwrap_or(-1);
-            if idx >= 0 {
-                remove_from_blacklist(idx as usize);
-            }
-            crate::config::save();
-            let _ = proxy.send_event(UiEvent::Eval(format!("updateList({})", list_json())));
+    }
+}
+
+struct PickBusyGuard;
+impl Drop for PickBusyGuard {
+    fn drop(&mut self) {
+        BL_PICK_BUSY.store(false, Ordering::Release);
+    }
+}
+
+fn start_cursor_pick(owner_hwnd: isize, state: &mut BlacklistWindowState) {
+    if BL_PICK_BUSY.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    set_bl_status(state, "Đang chờ 1.5s — di chuột tới cửa sổ cần loại trừ...", false);
+
+    std::thread::spawn(move || {
+        let _busy = PickBusyGuard;
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+        if !is_blacklist_window_alive(owner_hwnd) {
+            return;
         }
-        "pick" => {
-            let proxy2 = proxy.clone();
-            std::thread::spawn(move || {
-                std::thread::sleep(std::time::Duration::from_millis(1500));
-                let exe = get_exe_under_cursor();
-                match exe {
-                    Some(name) => {
-                        let lower = name.to_lowercase();
-                        add_to_blacklist(&lower);
+        let (msg, is_err) = match get_exe_under_cursor() {
+            Some(name) => {
+                if let Some(lower) = normalize_blacklist_entry(&name) {
+                    if add_to_blacklist(&lower) {
                         crate::config::save();
-                        let status_json = webview::json_for_script(&format!("Đã thêm: {lower}"));
-                        let _ = proxy2.send_event(UiEvent::Eval(format!(
-                            "updateList({});setStatus({status_json})", list_json())));
+                        (format!("Đã thêm: {lower}"), false)
+                    } else {
+                        (format!("Đã có trong danh sách: {lower}"), false)
                     }
-                    None => {
-                        let _ = proxy2.send_event(UiEvent::Eval(
-                            "setStatus('Không tìm thấy ứng dụng')".into()));
-                    }
+                } else {
+                    ("Không tìm thấy ứng dụng".to_string(), true)
                 }
-            });
+            }
+            None => ("Không tìm thấy ứng dụng".to_string(), true),
+        };
+        if !is_blacklist_window_alive(owner_hwnd) {
+            return;
         }
-        "close" => { let _ = proxy.send_event(UiEvent::Close); }
+        let payload = Box::into_raw(Box::new((msg, is_err)));
+        // SAFETY: `owner_hwnd` was verified with `IsWindow`; reclaim `payload` immediately on send failure.
+        let res = unsafe {
+            PostMessageW(
+                HWND(owner_hwnd as *mut std::ffi::c_void),
+                WM_BL_PICK_RESULT,
+                WPARAM(0),
+                LPARAM(payload as isize),
+            )
+        };
+        if res.is_err() {
+            // SAFETY: `PostMessageW` failed, so this thread retains ownership of `payload`.
+            unsafe {
+                drop(Box::from_raw(payload));
+            }
+        }
+    });
+}
+
+fn handle_bl_add(state: &mut BlacklistWindowState) {
+    let raw = ui_win32::get_window_text(state.edt_exe);
+    let Some(lower) = normalize_blacklist_entry(&raw) else {
+        set_bl_status(state, "Vui lòng nhập tên file .exe.", true);
+        return;
+    };
+    let added = add_to_blacklist(&lower);
+    if added {
+        crate::config::save();
+    }
+    ui_win32::set_window_text(state.edt_exe, "");
+    refresh_blacklist_box(state.lb_apps);
+    if added {
+        set_bl_status(state, &format!("Đã thêm: {lower}"), false);
+    } else {
+        set_bl_status(state, &format!("Đã có trong danh sách: {lower}"), false);
+    }
+}
+
+fn handle_bl_remove(state: &mut BlacklistWindowState) {
+    // SAFETY: Queries the selected index on the `LISTBOX` owned by this thread.
+    let sel = unsafe { SendMessageW(state.lb_apps, LB_GETCURSEL, WPARAM(0), LPARAM(0)).0 };
+    if sel < 0 {
+        set_bl_status(state, "Vui lòng chọn một ứng dụng để xóa.", true);
+        return;
+    }
+    if let Some(removed) = remove_from_blacklist(sel as usize) {
+        crate::config::save();
+        refresh_blacklist_box(state.lb_apps);
+        set_bl_status(state, &format!("Đã xóa: {removed}"), false);
+    }
+}
+
+fn handle_blacklist_command(hwnd: HWND, ctrl_id: u16, notify: u16, state: &mut BlacklistWindowState) {
+    const BN_CLICKED_CODE: u16 = 0;
+    if notify != BN_CLICKED_CODE {
+        return;
+    }
+    match ctrl_id as i32 {
+        x if x == IDOK.0 => handle_bl_add(state),
+        x if x == IDCANCEL.0 || x == ID_BL_BTN_CLOSE => {
+            // SAFETY: Destroys the `Loại trừ` dialog owned by this thread.
+            unsafe {
+                let _ = DestroyWindow(hwnd);
+            }
+        }
+        ID_BL_BTN_ADD => handle_bl_add(state),
+        ID_BL_BTN_PICK => start_cursor_pick(hwnd.0 as isize, state),
+        ID_BL_BTN_REMOVE => handle_bl_remove(state),
         _ => {}
     }
 }
 
+unsafe extern "system" fn blacklist_wnd_proc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    use windows::Win32::Graphics::Gdi::{
+        COLOR_BTNFACE, GetSysColorBrush, HDC, SetBkMode, SetTextColor, TRANSPARENT,
+    };
+
+    match msg {
+        WM_COMMAND => {
+            let ctrl_id = (wparam.0 & 0xFFFF) as u16;
+            let notify = ((wparam.0 >> 16) & 0xFFFF) as u16;
+            if let Some(state) = ui_win32::borrow_user_data::<BlacklistWindowState>(hwnd) {
+                handle_blacklist_command(hwnd, ctrl_id, notify, state);
+            }
+            LRESULT(0)
+        }
+        WM_BL_PICK_RESULT => {
+            if lparam.0 != 0 {
+                let payload = Box::from_raw(lparam.0 as *mut (String, bool));
+                if let Some(state) = ui_win32::borrow_user_data::<BlacklistWindowState>(hwnd) {
+                    refresh_blacklist_box(state.lb_apps);
+                    set_bl_status(state, &payload.0, payload.1);
+                }
+            }
+            LRESULT(0)
+        }
+        WM_CTLCOLORSTATIC => {
+            if let Some(state) = ui_win32::borrow_user_data::<BlacklistWindowState>(hwnd) {
+                if HWND(lparam.0 as *mut std::ffi::c_void) == state.lbl_status {
+                    let hdc = HDC(wparam.0 as *mut std::ffi::c_void);
+                    SetBkMode(hdc, TRANSPARENT);
+                    let color = if state.status_is_err {
+                        COLORREF(0x001C_2BC4)
+                    } else {
+                        COLORREF(0x000F_7B0F)
+                    };
+                    SetTextColor(hdc, color);
+                    return LRESULT(GetSysColorBrush(COLOR_BTNFACE).0 as isize);
+                }
+            }
+            DefWindowProcW(hwnd, msg, wparam, lparam)
+        }
+        WM_CLOSE => {
+            let _ = DestroyWindow(hwnd);
+            LRESULT(0)
+        }
+        WM_DESTROY => {
+            PostQuitMessage(0);
+            LRESULT(0)
+        }
+        WM_NCDESTROY => {
+            BL_HWND.store(0, Ordering::SeqCst);
+            let _ = ui_win32::take_user_data::<BlacklistWindowState>(hwnd);
+            DefWindowProcW(hwnd, msg, wparam, lparam)
+        }
+        _ => DefWindowProcW(hwnd, msg, wparam, lparam),
+    }
+}
+
 fn run_blacklist() {
-    let html = build_html();
-    webview::run_webview("Loại trừ ứng dụng – Phong 3 Bão Táp", 420.0, 440.0, &html, handle_ipc);
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus, VK_RETURN};
+    use windows::core::{PCWSTR, w};
+
+    const SS_CENTERIMAGE: u32 = 0x0200;
+
+    let _com = ui_win32::init_com_apartment();
+    ui_win32::init_common_controls();
+
+    let hinstance = ui_win32::module_hinstance();
+    let class_name = w!("Phong3BaoTapBlacklistWin32");
+    ui_win32::register_window_class(class_name, Some(blacklist_wnd_proc), hinstance);
+
+    let dpi = ui_win32::system_dpi();
+    let font = UiFont::segoe_ui(dpi, 9, false);
+    let small_font = UiFont::segoe_ui(dpi, 8, false);
+    let layout = BlacklistLayout::compute(dpi);
+
+    let style = WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
+    let ex_style = WINDOW_EX_STYLE(WS_EX_CONTROLPARENT.0);
+    let bounds = ui_win32::centered_window_rect(layout.client_w, layout.client_h, style, ex_style);
+
+    let title = ui_win32::to_wide_null("Loại trừ ứng dụng — Phong 3 Bão Táp");
+    // SAFETY: `class_name` is registered above and `title` is null-terminated UTF-16.
+    let hwnd = unsafe {
+        CreateWindowExW(
+            ex_style,
+            class_name,
+            PCWSTR(title.as_ptr()),
+            style,
+            bounds.x,
+            bounds.y,
+            bounds.w,
+            bounds.h,
+            None,
+            None,
+            hinstance,
+            None,
+        )
+        .unwrap_or_default()
+    };
+    if hwnd.is_invalid() {
+        return;
+    }
+
+    BL_HWND.store(hwnd.0 as isize, Ordering::SeqCst);
+
+    let child_base = WS_CHILD | WS_VISIBLE;
+    let grp_style = child_base | WINDOW_STYLE(BS_GROUPBOX as u32);
+    let btn_style = child_base | WS_TABSTOP | WINDOW_STYLE(BS_PUSHBUTTON as u32);
+    let edt_style = child_base | WS_TABSTOP | WINDOW_STYLE(ES_AUTOHSCROLL as u32);
+    let lb_style = child_base
+        | WS_TABSTOP
+        | WS_BORDER
+        | WS_VSCROLL
+        | WINDOW_STYLE((LBS_NOTIFY | LBS_NOINTEGRALHEIGHT) as u32);
+    let lbl_mid = child_base | WINDOW_STYLE(SS_CENTERIMAGE);
+
+    let btn_class = w!("BUTTON");
+    let lb_class = w!("LISTBOX");
+    let edit_class = w!("EDIT");
+    let static_class = w!("STATIC");
+
+    ui_win32::create_child(
+        hwnd,
+        btn_class,
+        "Danh sách ứng dụng loại trừ",
+        grp_style,
+        WINDOW_EX_STYLE::default(),
+        layout.grp_list,
+        0,
+        &font,
+        hinstance,
+    );
+    let lb_apps = ui_win32::create_child(
+        hwnd,
+        lb_class,
+        "",
+        lb_style,
+        WINDOW_EX_STYLE::default(),
+        layout.lb_apps,
+        ID_BL_LB,
+        &font,
+        hinstance,
+    );
+    let edt_exe = ui_win32::create_child(
+        hwnd,
+        edit_class,
+        "",
+        edt_style,
+        WINDOW_EX_STYLE(WS_EX_CLIENTEDGE.0),
+        layout.edt_exe,
+        ID_BL_EDT,
+        &font,
+        hinstance,
+    );
+    ui_win32::create_child(hwnd, btn_class, "Thêm", btn_style, WINDOW_EX_STYLE::default(), layout.btn_add, ID_BL_BTN_ADD, &font, hinstance);
+    ui_win32::create_child(hwnd, btn_class, "Chọn bằng chuột (1.5s)", btn_style, WINDOW_EX_STYLE::default(), layout.btn_pick, ID_BL_BTN_PICK, &font, hinstance);
+    ui_win32::create_child(hwnd, btn_class, "Xóa mục chọn", btn_style, WINDOW_EX_STYLE::default(), layout.btn_remove, ID_BL_BTN_REMOVE, &font, hinstance);
+    ui_win32::create_child(hwnd, btn_class, "Đóng", btn_style, WINDOW_EX_STYLE::default(), layout.btn_close, ID_BL_BTN_CLOSE, &font, hinstance);
+    let lbl_status = ui_win32::create_child(hwnd, static_class, "", lbl_mid, WINDOW_EX_STYLE::default(), layout.lbl_status, 0, &small_font, hinstance);
+
+    refresh_blacklist_box(lb_apps);
+    ui_win32::set_user_data(
+        hwnd,
+        Box::new(BlacklistWindowState {
+            _font: font,
+            _small_font: small_font,
+            lb_apps,
+            edt_exe,
+            lbl_status,
+            status_is_err: false,
+        }),
+    );
+
+    // SAFETY: Shows, focuses, and pumps messages for the `Loại trừ` dialog, routing `Enter` on `edt_exe` to `Thêm`.
+    unsafe {
+        let _ = ShowWindow(hwnd, SW_SHOW);
+        let _ = SetForegroundWindow(hwnd);
+        let _ = SetFocus(edt_exe);
+
+        let mut msg = MSG::default();
+        while GetMessageW(&mut msg, HWND::default(), 0, 0).as_bool() {
+            if msg.message == WM_KEYDOWN && msg.wParam.0 as u16 == VK_RETURN.0 && GetFocus() == edt_exe {
+                let _ = PostMessageW(hwnd, WM_COMMAND, WPARAM(ID_BL_BTN_ADD as usize), LPARAM(0));
+                continue;
+            }
+            if IsDialogMessageW(hwnd, &msg).as_bool() {
+                continue;
+            }
+            let _ = TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -479,5 +819,39 @@ mod tests {
         );
         assert!(uncontended);
         assert_eq!(resolve_calls, 4);
+    }
+
+    #[test]
+    fn test_blacklist_normalize_add_remove_and_layout() {
+        assert_eq!(normalize_blacklist_entry("   "), None);
+        assert_eq!(
+            normalize_blacklist_entry("  Notepad.EXE "),
+            Some("notepad.exe".to_string())
+        );
+
+        let mut list = vec!["cmd.exe".to_string()];
+        assert!(add_entry_to_vec(&mut list, "  Notepad.EXE "));
+        assert_eq!(list, vec!["cmd.exe", "notepad.exe"]);
+        assert!(!add_entry_to_vec(&mut list, "NOTEPAD.exe"));
+        assert_eq!(list.len(), 2);
+
+        assert_eq!(remove_entry_from_vec(&mut list, 0), Some("cmd.exe".to_string()));
+        assert_eq!(list, vec!["notepad.exe"]);
+        assert_eq!(remove_entry_from_vec(&mut list, 99), None);
+
+        assert!(!is_blacklist_window_alive_with(false, 10, |_| true));
+        assert!(!is_blacklist_window_alive_with(true, 0, |_| true));
+        assert!(!is_blacklist_window_alive_with(true, 10, |_| false));
+        assert!(is_blacklist_window_alive_with(true, 10, |h| h == 10));
+
+        let layout = BlacklistLayout::compute(96);
+        assert!(layout.client_w > 0 && layout.client_w <= 380);
+        assert!(layout.client_h > 0 && layout.client_h <= 360);
+        assert!(layout.grp_list.y + layout.grp_list.h < layout.edt_exe.y);
+        assert_eq!(layout.edt_exe.y, layout.btn_add.y);
+        assert!(layout.edt_exe.y + layout.edt_exe.h < layout.btn_pick.y);
+        assert_eq!(layout.btn_pick.y, layout.btn_remove.y);
+        assert_eq!(layout.btn_remove.y, layout.btn_close.y);
+        assert!(layout.btn_pick.y + layout.btn_pick.h < layout.lbl_status.y);
     }
 }
