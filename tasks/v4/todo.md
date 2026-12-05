@@ -147,15 +147,15 @@ Source plan: [tasks/v4/plan.md](./plan.md) | Source spec: [tasks/v4/SPEC.md](./S
 **Description:** Update `main.rs` (`EngineState::new()` defaults to `InputMethod::SimpleTelex` with `input_method: 1` and `auto_non_vn_restore: false`; `set_input_method` normalizes `< 0` or `> 2` to `1` before storing `self.input_method`; remove `ede_mode`, `HOTKEY_ID_CONVERT`, `mod converter;`, `mod app_charset;`; add `dlog!` tracing on fallback), update `config.rs` (`ConfigFile` drops `ede_mode`, `conv_*`, `hk_conv_*`, `conv_hotkey_*`, `app_charsets`; default `input_method = 1`; prune obsolete `HkKind::Im` hotkeys with `im_name(id).is_none()` and rewrite `config.json` when `input_method` normalized or hotkeys pruned; update tests), remove `Win32_System_DataExchange` and `Win32_System_Memory` from `phong-3-bao-tap-windows/Cargo.toml`, and delete `converter.rs` and `app_charset.rs`.
 
 **Acceptance criteria:**
-- [ ] `phong-3-bao-tap-windows/src/converter.rs` and `phong-3-bao-tap-windows/src/app_charset.rs` are deleted, and `Win32_System_DataExchange` / `Win32_System_Memory` are removed from `phong-3-bao-tap-windows/Cargo.toml`.
-- [ ] `EngineState::new()` and `ConfigFile::default()` default to `input_method = 1` (`SimpleTelex`) with `auto_non_vn_restore: false`; `set_input_method` normalizes unsupported IDs (`< 0` or `> 2`) to `1` before setting `self.input_method` and logs fallback under `debug_hook`.
-- [ ] `config::load_from_dir` ignores/drops removed v3 JSON keys, preserves `input_method: 0` (`Telex`), normalizes `input_method: 3|4` to `1`, prunes `HkKind::Im` hotkeys with `im_name(id).is_none()`, rewrites `config.json` when normalized/pruned, and all `config.rs` + crate tests pass.
+- [x] `phong-3-bao-tap-windows/src/converter.rs` and `phong-3-bao-tap-windows/src/app_charset.rs` are deleted, and `Win32_System_DataExchange` / `Win32_System_Memory` are removed from `phong-3-bao-tap-windows/Cargo.toml`.
+- [x] `EngineState::new()` and `ConfigFile::default()` default to `input_method = 1` (`SimpleTelex`) with `auto_non_vn_restore: false`; `set_input_method` normalizes unsupported IDs (`< 0` or `> 2`) to `1` before setting `self.input_method` and logs fallback under `debug_hook`.
+- [x] `config::load_from_dir` ignores/drops removed v3 JSON keys, preserves `input_method: 0` (`Telex`), normalizes `input_method: 3|4` to `1`, prunes `HkKind::Im` hotkeys with `im_name(id).is_none()`, rewrites `config.json` when normalized/pruned, and all `config.rs` + crate tests pass.
 
 **Verification:**
-- [ ] Tests pass (default): `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets`
-- [ ] Tests pass (`debug_hook`): `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets --features debug_hook`
-- [ ] Lint passes (default): `cargo clippy --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets -- -D warnings`
-- [ ] Lint passes (`debug_hook`): `cargo clippy --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets --features debug_hook -- -D warnings`
+- [x] Tests pass (default): `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets`
+- [x] Tests pass (`debug_hook`): `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets --features debug_hook`
+- [x] Lint passes (default): `cargo clippy --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets -- -D warnings`
+- [x] Lint passes (`debug_hook`): `cargo clippy --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets --features debug_hook -- -D warnings`
 
 **Dependencies:** Task 4, Task 5
 
@@ -171,10 +171,10 @@ Source plan: [tasks/v4/plan.md](./plan.md) | Source spec: [tasks/v4/SPEC.md](./S
 ---
 
 ### Checkpoint: After Tasks 4–6 (Windows App Complete)
-- [ ] `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets` passes (both default and `--features debug_hook`)
-- [ ] `cargo clippy --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets -- -D warnings` passes (both default and `--features debug_hook`)
-- [ ] `phong-3-bao-tap-windows/src/converter.rs` and `phong-3-bao-tap-windows/src/app_charset.rs` are deleted
-- [ ] Review with human before final polish/release build if needed
+- [x] `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets` passes (both default and `--features debug_hook`)
+- [x] `cargo clippy --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets -- -D warnings` passes (both default and `--features debug_hook`)
+- [x] `phong-3-bao-tap-windows/src/converter.rs` and `phong-3-bao-tap-windows/src/app_charset.rs` are deleted
+- [x] Review with human before final polish/release build if needed
 
 ---
 

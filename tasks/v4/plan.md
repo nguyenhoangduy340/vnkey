@@ -59,12 +59,12 @@ See [tasks/v4/todo.md](./todo.md) for detailed acceptance criteria, exact files 
 ### Phase 2: Windows App (`phong-3-bao-tap-windows`) — UI, Hook & Core
 - [x] Task 4: Update `gui.rs` and `tray.rs` for v4 removals, 3-button tool row, and `SimpleTelex` default
 - [x] Task 5: Update `hotkey.rs`, `hook.rs`, and `debug_log.rs` to remove `Chuyển mã` hotkey, per-app charset lookup, `eprintln!`, and log `input_method`/`TelexW` behavior
-- [ ] Task 6: Update `main.rs`, `config.rs`, and `Cargo.toml`, and delete Windows `converter.rs` & `app_charset.rs`
+- [x] Task 6: Update `main.rs`, `config.rs`, and `Cargo.toml`, and delete Windows `converter.rs` & `app_charset.rs`
 
 ### Checkpoint 2: Windows Crate Compiles & Passes Tests
-- [ ] `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets` passes (default and `--features debug_hook`)
-- [ ] `cargo clippy --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets -- -D warnings` passes (default and `--features debug_hook`)
-- [ ] Fresh startup defaults to `Simple Telex` (`1`); legacy `input_method: 3|4` and obsolete `HkKind::Im` hotkeys heal to `1` and rewrite `config.json` while `0` preserves `Telex`
+- [x] `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets` passes (default and `--features debug_hook`)
+- [x] `cargo clippy --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets -- -D warnings` passes (default and `--features debug_hook`)
+- [x] Fresh startup defaults to `Simple Telex` (`1`); legacy `input_method: 3|4` and obsolete `HkKind::Im` hotkeys heal to `1` and rewrite `config.json` while `0` preserves `Telex`
 
 ### Phase 3: Documentation & Final Verification
 - [ ] Task 7: Update `README.md` (v3+v4 drift cleanup) and run static grep, release build, and size check

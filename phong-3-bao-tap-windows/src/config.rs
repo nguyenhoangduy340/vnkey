@@ -39,48 +39,30 @@ struct ConfigFile {
     spell_check: bool,
     free_marking: bool,
     modern_style: bool,
-    ede_mode: bool,
     macro_enabled: bool,
-    conv_from: usize,
-    conv_to: usize,
     toggle_vk: u32,
     toggle_mods: u32,
-    hk_conv_vk: Option<u32>,
-    hk_conv_mods: Option<u32>,
-    #[serde(skip_serializing)]
-    conv_hotkey_vk: Option<u32>,
-    #[serde(skip_serializing)]
-    conv_hotkey_mod: Option<u32>,
     custom_hotkeys: Vec<CustomHotkeyEntry>,
     #[serde(skip_serializing)]
     cs_hotkeys: Option<Vec<CustomHotkeyEntry>>,
     blacklist: Vec<String>,
-    app_charsets: serde_json::Value,
 }
 
 impl Default for ConfigFile {
     fn default() -> Self {
         Self {
-            input_method: 0,
+            input_method: 1,
             output_charset: 1,
             viet_mode: true,
             spell_check: true,
             free_marking: true,
             modern_style: true,
-            ede_mode: false,
             macro_enabled: false,
-            conv_from: 20,
-            conv_to: 1,
             toggle_vk: 0,
             toggle_mods: 0,
-            hk_conv_vk: None,
-            hk_conv_mods: None,
-            conv_hotkey_vk: None,
-            conv_hotkey_mod: None,
             custom_hotkeys: Vec::new(),
             cs_hotkeys: None,
             blacklist: Vec::new(),
-            app_charsets: serde_json::Value::Object(Default::default()),
         }
     }
 }
@@ -123,7 +105,7 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-/// Tải cài đặt đã lưu và áp dụng vào EngineState + ConvSettings + MacroTable.
+/// Tải cài đặt đã lưu và áp dụng vào EngineState + HotkeySettings + MacroTable.
 /// Gọi một lần khi khởi động, sau khi ENGINE đã khởi tạo.
 pub fn load() {
     if let Some(dir) = config_dir() {
@@ -178,7 +160,9 @@ pub fn load_from_dir(dir: &Path) {
                 .is_some_and(|o| o.contains_key("cs_hotkeys"));
 
             if let Ok(cfg) = serde_json::from_value::<ConfigFile>(raw_val) {
-                apply_config(&cfg, has_custom_hk || has_cs_hk);
+                if apply_config(&cfg, has_custom_hk || has_cs_hk) {
+                    needs_rewrite = true;
+                }
             }
         }
     }
@@ -222,44 +206,34 @@ fn migrate_legacy_macros_to_file(val: &serde_json::Value, macros_path: &Path) ->
     Ok(())
 }
 
-fn apply_config(cfg: &ConfigFile, apply_custom_hotkeys: bool) {
+fn apply_config(cfg: &ConfigFile, apply_custom_hotkeys: bool) -> bool {
+    let mut healed = false;
+
     if let Ok(mut guard) = crate::ENGINE.lock() {
         if let Some(state) = guard.as_mut() {
             state.set_input_method(cfg.input_method);
+            if state.input_method != cfg.input_method {
+                healed = true;
+            }
             state.output_charset = cfg.output_charset;
             state.viet_mode = cfg.viet_mode;
             state.engine.set_viet_mode(cfg.viet_mode);
             state.spell_check = cfg.spell_check;
             state.free_marking = cfg.free_marking;
             state.modern_style = cfg.modern_style;
-            state.ede_mode = cfg.ede_mode;
             state.macro_enabled = cfg.macro_enabled;
             state.sync_options();
-        }
-    }
-
-    if let Ok(mut conv) = crate::converter::CONV_SETTINGS.lock() {
-        conv.from_charset = cfg.conv_from;
-        conv.to_charset = cfg.conv_to;
-        if let Some(v) = cfg.conv_hotkey_vk {
-            conv.hotkey_vk = v;
-        }
-        if let Some(v) = cfg.conv_hotkey_mod {
-            conv.hotkey_modifiers = v;
         }
     }
 
     if let Ok(mut hk) = crate::hotkey::HOTKEY_SETTINGS.lock() {
         hk.toggle_vk = cfg.toggle_vk;
         hk.toggle_mods = cfg.toggle_mods;
-        hk.conv_vk = cfg.hk_conv_vk.or(cfg.conv_hotkey_vk).unwrap_or(hk.conv_vk);
-        hk.conv_mods = cfg
-            .hk_conv_mods
-            .or(cfg.conv_hotkey_mod)
-            .unwrap_or(hk.conv_mods);
 
         if apply_custom_hotkeys {
             use crate::hotkey::{CustomHotkey, HkKind};
+            use phong_3_bao_tap_engine::input::im_name;
+
             let source = if !cfg.custom_hotkeys.is_empty() {
                 cfg.custom_hotkeys.as_slice()
             } else {
@@ -268,6 +242,11 @@ fn apply_config(cfg: &ConfigFile, apply_custom_hotkeys: bool) {
             hk.custom.clear();
             for item in source {
                 let kind = if item.k == "im" {
+                    if im_name(item.id).is_none() {
+                        crate::dlog!("[config] pruned obsolete custom_hotkey kind=im id={}", item.id);
+                        healed = true;
+                        continue;
+                    }
                     HkKind::Im
                 } else {
                     HkKind::Cs
@@ -293,11 +272,7 @@ fn apply_config(cfg: &ConfigFile, apply_custom_hotkeys: bool) {
     }
     crate::blacklist::invalidate_cache();
 
-    if cfg.app_charsets.is_object() {
-        if let Ok(compact) = serde_json::to_string(&cfg.app_charsets) {
-            crate::app_charset::from_json(&compact);
-        }
-    }
+    healed
 }
 
 /// Lưu cài đặt hiện tại ra đĩa (`config.json`). Có debounce — không đụng `macros.txt`.
@@ -346,21 +321,13 @@ pub fn save_to_dir(dir: &Path) {
         cfg.spell_check = s.spell_check;
         cfg.free_marking = s.free_marking;
         cfg.modern_style = s.modern_style;
-        cfg.ede_mode = s.ede_mode;
         cfg.macro_enabled = s.macro_enabled;
-    }
-
-    if let Ok(c) = crate::converter::CONV_SETTINGS.lock() {
-        cfg.conv_from = c.from_charset;
-        cfg.conv_to = c.to_charset;
     }
 
     if let Ok(hk) = crate::hotkey::HOTKEY_SETTINGS.lock() {
         use crate::hotkey::HkKind;
         cfg.toggle_vk = hk.toggle_vk;
         cfg.toggle_mods = hk.toggle_mods;
-        cfg.hk_conv_vk = Some(hk.conv_vk);
-        cfg.hk_conv_mods = Some(hk.conv_mods);
         cfg.custom_hotkeys = hk
             .custom
             .iter()
@@ -379,9 +346,6 @@ pub fn save_to_dir(dir: &Path) {
     if let Ok(list) = crate::blacklist::BLACKLIST.lock() {
         cfg.blacklist = list.clone();
     }
-
-    cfg.app_charsets = serde_json::from_str(&crate::app_charset::to_json())
-        .unwrap_or_else(|_| serde_json::Value::Object(Default::default()));
 
     if let Ok(json) = serde_json::to_string_pretty(&cfg) {
         let _ = write_atomic(&dir.join("config.json"), format!("{json}\n").as_bytes());
@@ -448,7 +412,6 @@ mod tests {
                 list.clear();
             }
             crate::blacklist::invalidate_cache();
-            crate::app_charset::from_json("{}");
         }
         let seq = TEST_SEQ.fetch_add(1, Ordering::Relaxed);
         let dir = std::env::temp_dir().join(format!(
@@ -514,23 +477,71 @@ mod tests {
             let rewritten = fs::read_to_string(dir.join("config.json")).unwrap();
             assert!(!rewritten.contains("\"macros\""));
             assert!(!rewritten.contains(admin_key));
+            assert!(!rewritten.contains("\"ede_mode\""));
+            assert!(!rewritten.contains("\"conv_from\""));
+            assert!(!rewritten.contains("\"hk_conv_vk\""));
+            assert!(!rewritten.contains("\"conv_hotkey_vk\""));
+            assert!(!rewritten.contains("\"app_charsets\""));
             let val: serde_json::Value = serde_json::from_str(&rewritten).unwrap();
+            assert_eq!(val["input_method"], serde_json::json!(0));
             assert_eq!(val["viet_mode"], serde_json::Value::Bool(false));
             assert_eq!(val["macro_enabled"], serde_json::Value::Bool(true));
 
             let eng = crate::ENGINE.lock().unwrap();
             let s = eng.as_ref().unwrap();
+            assert_eq!(s.input_method, 0);
             assert!(!s.viet_mode);
             assert!(s.macro_enabled);
             assert!(!s.engine.options.auto_non_vn_restore);
             assert_eq!(s.engine.macro_table.lookup("q"), Some("say \"hi\""));
 
             let hk = crate::hotkey::HOTKEY_SETTINGS.lock().unwrap();
-            assert_eq!(hk.conv_vk, 66);
-            assert_eq!(hk.conv_mods, 2);
             assert_eq!(hk.custom.len(), 1);
             assert_eq!(hk.custom[0].vk, 65);
             assert!(crate::hotkey::is_toggle_builtin());
+        });
+    }
+
+    #[test]
+    fn test_v4_defaults_and_legacy_im_normalization() {
+        with_temp_env(|dir| {
+            // Missing config.json -> default input_method is 1 (SimpleTelex)
+            assert_eq!(ConfigFile::default().input_method, 1);
+            load_from_dir(dir);
+            assert_eq!(crate::ENGINE.lock().unwrap().as_ref().unwrap().input_method, 1);
+
+            // Legacy VIQR input_method (3) and obsolete Im hotkeys (id=3, id=4) heal to 1 and rewrite
+            let old_cfg = r#"{
+  "input_method": 3,
+  "custom_hotkeys": [
+    {"k": "im", "id": 3, "vk": 65, "mods": 2},
+    {"k": "im", "id": 4, "vk": 66, "mods": 2},
+    {"k": "im", "id": 0, "vk": 67, "mods": 2}
+  ]
+}"#;
+            fs::write(dir.join("config.json"), old_cfg).unwrap();
+            load_from_dir(dir);
+
+            {
+                let eng = crate::ENGINE.lock().unwrap();
+                let s = eng.as_ref().unwrap();
+                assert_eq!(s.input_method, 1);
+                assert_eq!(
+                    s.engine.input.get_im(),
+                    phong_3_bao_tap_engine::InputMethod::SimpleTelex
+                );
+            }
+            {
+                let hk = crate::hotkey::HOTKEY_SETTINGS.lock().unwrap();
+                assert_eq!(hk.custom.len(), 1);
+                assert_eq!(hk.custom[0].kind, crate::hotkey::HkKind::Im);
+                assert_eq!(hk.custom[0].id, 0);
+                assert_eq!(hk.custom[0].vk, 67);
+            }
+            let rewritten = fs::read_to_string(dir.join("config.json")).unwrap();
+            let parsed: serde_json::Value = serde_json::from_str(&rewritten).unwrap();
+            assert_eq!(parsed["input_method"], serde_json::json!(1));
+            assert_eq!(parsed["custom_hotkeys"].as_array().unwrap().len(), 1);
         });
     }
 

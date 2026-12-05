@@ -1,9 +1,7 @@
 #![windows_subsystem = "windows"]
 
-mod app_charset;
 mod blacklist;
 mod config;
-mod converter;
 pub mod debug_log;
 mod gui;
 mod hook;
@@ -15,7 +13,8 @@ mod send;
 mod ui_win32;
 
 use std::sync::Mutex;
-use phong_3_bao_tap_engine::app_charset::{im_name, try_cs_name};
+use phong_3_bao_tap_engine::charset::try_cs_name;
+use phong_3_bao_tap_engine::input::im_name;
 use phong_3_bao_tap_engine::{Engine, InputMethod, Options};
 
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -48,14 +47,13 @@ pub struct EngineState {
     pub spell_check: bool,
     pub free_marking: bool,
     pub modern_style: bool,
-    pub ede_mode: bool,
     pub macro_enabled: bool,
 }
 
 impl EngineState {
     pub(crate) fn new() -> Self {
         let mut engine = Engine::new();
-        engine.set_input_method(InputMethod::Telex);
+        engine.set_input_method(InputMethod::SimpleTelex);
         engine.set_viet_mode(true);
         engine.options = Options {
             free_marking: true,
@@ -64,32 +62,31 @@ impl EngineState {
             auto_non_vn_restore: false,
             macro_enabled: false,
             strict_spell_check: false,
-            ede_mode: false,
         };
 
         Self {
             engine,
-            input_method: 0,
+            input_method: 1,
             output_charset: 1,
             viet_mode: true,
             spell_check: true,
             free_marking: true,
             modern_style: true,
-            ede_mode: false,
             macro_enabled: false,
         }
     }
 
     pub fn set_input_method(&mut self, im: i32) {
-        self.input_method = im;
-        let method = match im {
-            0 => InputMethod::Telex,
-            1 => InputMethod::SimpleTelex,
-            2 => InputMethod::Vni,
-            3 => InputMethod::Viqr,
-            4 => InputMethod::MsVi,
-            _ => InputMethod::Telex,
+        let (normalized_id, method) = match im {
+            0 => (0, InputMethod::Telex),
+            1 => (1, InputMethod::SimpleTelex),
+            2 => (2, InputMethod::Vni),
+            _ => {
+                crate::dlog!("[engine] fallback unsupported input_method={} -> 1 (SimpleTelex)", im);
+                (1, InputMethod::SimpleTelex)
+            }
         };
+        self.input_method = normalized_id;
         self.engine.set_input_method(method);
     }
 
@@ -103,7 +100,6 @@ impl EngineState {
         self.engine.options.free_marking = self.free_marking;
         self.engine.options.modern_style = self.modern_style;
         self.engine.options.spell_check_enabled = self.spell_check;
-        self.engine.options.ede_mode = self.ede_mode;
         self.engine.options.macro_enabled = self.macro_enabled;
     }
 }
@@ -263,8 +259,6 @@ unsafe extern "system" fn wnd_proc(
                         osd::show(if vm { "Tiếng Việt" } else { "English" });
                     }
                 }
-            } else if id == crate::hotkey::HOTKEY_ID_CONVERT {
-                converter::convert_clipboard();
             } else if let Some(ch) = crate::hotkey::custom_hotkey_for_id(id) {
                 use crate::hotkey::HkKind;
                 match ch.kind {
@@ -311,6 +305,30 @@ unsafe extern "system" fn wnd_proc(
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn test_engine_state_defaults_to_simple_telex_and_normalizes_legacy_ids() {
+        let mut s = EngineState::new();
+        assert_eq!(s.input_method, 1);
+        assert_eq!(s.engine.input.get_im(), InputMethod::SimpleTelex);
+        assert!(!s.engine.options.auto_non_vn_restore);
+
+        s.set_input_method(0);
+        assert_eq!(s.input_method, 0);
+        assert_eq!(s.engine.input.get_im(), InputMethod::Telex);
+
+        s.set_input_method(2);
+        assert_eq!(s.input_method, 2);
+        assert_eq!(s.engine.input.get_im(), InputMethod::Vni);
+
+        for unsupported in [-1, 3, 4, 99] {
+            s.set_input_method(unsupported);
+            assert_eq!(s.input_method, 1);
+            assert_eq!(s.engine.input.get_im(), InputMethod::SimpleTelex);
+        }
+    }
+
     #[test]
     #[cfg(not(feature = "debug_hook"))]
     fn test_dlog_compiles_out_arguments_when_disabled() {
