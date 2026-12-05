@@ -152,9 +152,9 @@ Source plan: [tasks/plan.md](./plan.md) | Source spec: [SPEC.md](../SPEC.md)
 ## Task 8: Implement `MacrosWindowController` (`Gõ tắt` + Vietnamese typing + EVKey import/export)
 **Description:** Implement `MacrosWindowController.swift` (`Gõ tắt — Phong 3 Bão Táp`) mirroring `macro_gui.rs`: hint text, `Viết tắt:` / `Thay thế:` / `Thêm`, live `Tìm kiếm:`, 2-column `NSTableView` (`Viết tắt` | `Nội dung thay thế`), `Hiển thị X/Y mục`, double-click edit, `Xóa mục chọn`, `Nhập EVKey...` (4 MiB cap, dry-run preview + confirmation, `macros.txt.bak` backup, rollback on save failure), `Xuất EVKey...`, status label, `Đóng`, and `Gõ tắt` focus tracking (`isMacroEditorFocused`) so Vietnamese typing works inside inputs without macro self-expansion.
 **Acceptance criteria:**
-- [ ] Add/edit/delete/search and EVKey import/export (UTF-8 & UTF-16 BOM) mirror `macro_gui.rs` 1-to-1.
-- [ ] Typing in `Thay thế:` uses Unicode (`0`) Vietnamese input without expanding macros.
-- [ ] Closing window clears `AppDelegate`'s reference (`= nil`).
+- [x] Add/edit/delete/search and EVKey import/export (UTF-8 & UTF-16 BOM) mirror `macro_gui.rs` 1-to-1.
+- [x] Typing in `Thay thế:` uses Unicode (`0`) Vietnamese input without expanding macros.
+- [x] Closing window clears `AppDelegate`'s reference (`= nil`).
 **Verification:**
 - [ ] Build succeeds on `macos-latest` CI / Mac: `swift build --package-path phong-3-bao-tap-macos`
 **Dependencies:** Task 7
