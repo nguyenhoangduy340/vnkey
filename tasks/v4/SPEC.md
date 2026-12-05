@@ -4,7 +4,7 @@
 - **Date:** 2026-12-05
 - **Depends on:** [tasks/v3/SPEC.md](../v3/SPEC.md) (Native Win32 Compact UI & Low-RAM Architecture)
 - **Source Brief:** [tasks/v4/concepts_brief.md](./concepts_brief.md)
-- **Status:** proposed
+- **Status:** implemented
 
 ---
 
@@ -136,11 +136,11 @@ pub fn set_input_method(&mut self, im: i32) {
 
 ## Success Criteria
 
-- [ ] `ede-fonts/`, `phong-3-bao-tap-engine/src/app_charset.rs`, `phong-3-bao-tap-windows/src/app_charset.rs`, and `phong-3-bao-tap-windows/src/converter.rs` are deleted.
-- [ ] `Tiếng Tây Nguyên`, `Chuyển mã`, `Bảng mã theo app`, `InputMethod::Viqr`, and `InputMethod::MsVi` are absent from the Windows Config dialog, Hotkey dialog, Tray menu, `config.json` output, and `ffi.rs`.
-- [ ] Fresh startup with no `config.json` defaults to `Simple Telex` (`input_method = 1`); legacy configs with `input_method: 3|4` heal to `1`, while `input_method: 0` preserves `Telex`.
-- [ ] In `Simple Telex`, typing `w` alone produces `ư`, `ww` reverts to `w`, `u/o/a + w` produces `ư/ơ/ă`, and `[` / `]` / `{` / `}` stay literal characters.
-- [ ] All `cargo test` and `cargo clippy --all-targets -- -D warnings` checks pass on both crates (default and `--features debug_hook`), and `cargo build --release --manifest-path phong-3-bao-tap-windows/Cargo.toml` succeeds.
+- [x] `ede-fonts/`, `phong-3-bao-tap-engine/src/app_charset.rs`, `phong-3-bao-tap-windows/src/app_charset.rs`, and `phong-3-bao-tap-windows/src/converter.rs` are deleted.
+- [x] `Tiếng Tây Nguyên`, `Chuyển mã`, `Bảng mã theo app`, `InputMethod::Viqr`, and `InputMethod::MsVi` are absent from the Windows Config dialog, Hotkey dialog, Tray menu, `config.json` output, and `ffi.rs`.
+- [x] Fresh startup with no `config.json` defaults to `Simple Telex` (`input_method = 1`); legacy configs with `input_method: 3|4` heal to `1`, while `input_method: 0` preserves `Telex`.
+- [x] In `Simple Telex`, typing `w` alone produces `ư`, `ww` reverts to `w`, `u/o/a + w` produces `ư/ơ/ă`, and `[` / `]` / `{` / `}` stay literal characters.
+- [x] All `cargo test` and `cargo clippy --all-targets -- -D warnings` checks pass on both crates (default and `--features debug_hook`), and `cargo build --release --manifest-path phong-3-bao-tap-windows/Cargo.toml` succeeds.
 
 ---
 

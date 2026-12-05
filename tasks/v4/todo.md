@@ -185,15 +185,15 @@ Source plan: [tasks/v4/plan.md](./plan.md) | Source spec: [tasks/v4/SPEC.md](./S
 **Description:** Update `README.md` to match both v3 native Win32 architecture (`ui_win32.rs`, `macro_gui.rs`, `debug_log.rs`, removing `WebView2`, `webview.rs`, `info.rs`) and v4 removals/defaults (`Kiểu gõ`: Telex, Simple Telex [mặc định], VNI; remove `Tiếng Tây Nguyên (Êđê)`, `Chuyển đổi bảng mã clipboard & văn bản`, `bảng mã theo ứng dụng`, and `converter.rs`), then run a repo-wide static leftover search, full test & Clippy suites on both crates, and verify the release binary builds smaller than the v3 baseline (`679,424` bytes).
 
 **Acceptance criteria:**
-- [ ] `README.md` accurately documents the native Win32 UI and v4 `Kiểu gõ` (`Telex`, `Simple Telex`, `VNI`), `Tùy chọn`, `Công cụ`, and project files without referencing removed v3/v4 items.
-- [ ] Repo-wide grep finds zero unintended references to `ede_mode`, `try_ede`, `emit_ede_char`, `app_charset`, `APP_CHARSETS`, `converter`, `HOTKEY_ID_CONVERT`, `InputMethod::Viqr`, `InputMethod::MsVi`, `VIQR_MAPPING`, `IDM_IM_VIQR`, `IDM_IM_MSVI`, `conv_from`, `conv_to`, or `hk_conv`.
-- [ ] All engine and Windows test suites, `-D warnings` Clippy checks (default + `--features debug_hook`), and the release build succeed, with `phong-3-bao-tap-windows\target\release\phong-3-bao-tap.exe` strictly smaller than `679,424` bytes.
+- [x] `README.md` accurately documents the native Win32 UI and v4 `Kiểu gõ` (`Telex`, `Simple Telex`, `VNI`), `Tùy chọn`, `Công cụ`, and project files without referencing removed v3/v4 items.
+- [x] Repo-wide grep finds zero unintended references to `ede_mode`, `try_ede`, `emit_ede_char`, `app_charset`, `APP_CHARSETS`, `converter`, `HOTKEY_ID_CONVERT`, `InputMethod::Viqr`, `InputMethod::MsVi`, `VIQR_MAPPING`, `IDM_IM_VIQR`, `IDM_IM_MSVI`, `conv_from`, `conv_to`, or `hk_conv`.
+- [x] All engine and Windows test suites, `-D warnings` Clippy checks (default + `--features debug_hook`), and the release build succeed, with `phong-3-bao-tap-windows\target\release\phong-3-bao-tap.exe` strictly smaller than `679,424` bytes.
 
 **Verification:**
-- [ ] Static scan: `Get-ChildItem -Recurse -Include *.rs,README.md phong-3-bao-tap-engine,phong-3-bao-tap-windows,README.md | Select-String -Pattern 'ede_mode|try_ede|emit_ede_char|app_charset|APP_CHARSETS|converter|HOTKEY_ID_CONVERT|InputMethod::Viqr|InputMethod::MsVi|VIQR_MAPPING|IDM_IM_VIQR|IDM_IM_MSVI|conv_from|conv_to|hk_conv'` returns 0 matches.
-- [ ] Engine tests & Clippy: `cargo test --manifest-path phong-3-bao-tap-engine\Cargo.toml --all-targets` and `cargo clippy --manifest-path phong-3-bao-tap-engine\Cargo.toml --all-targets -- -D warnings` pass.
-- [ ] Windows tests & Clippy: `cargo test` and `cargo clippy --all-targets -- -D warnings` pass with default features and `--features debug_hook`.
-- [ ] Release build & size check: `cargo build --release --manifest-path phong-3-bao-tap-windows\Cargo.toml` succeeds and `(Get-Item phong-3-bao-tap-windows\target\release\phong-3-bao-tap.exe).Length -lt 679424` is `True`.
+- [x] Static scan: `Get-ChildItem -Recurse -Include *.rs,README.md phong-3-bao-tap-engine,phong-3-bao-tap-windows,README.md | Select-String -Pattern 'ede_mode|try_ede|emit_ede_char|app_charset|APP_CHARSETS|converter|HOTKEY_ID_CONVERT|InputMethod::Viqr|InputMethod::MsVi|VIQR_MAPPING|IDM_IM_VIQR|IDM_IM_MSVI|conv_from|conv_to|hk_conv'` returns 0 matches.
+- [x] Engine tests & Clippy: `cargo test --manifest-path phong-3-bao-tap-engine\Cargo.toml --all-targets` and `cargo clippy --manifest-path phong-3-bao-tap-engine\Cargo.toml --all-targets -- -D warnings` pass.
+- [x] Windows tests & Clippy: `cargo test` and `cargo clippy --all-targets -- -D warnings` pass with default features and `--features debug_hook`.
+- [x] Release build & size check: `cargo build --release --manifest-path phong-3-bao-tap-windows\Cargo.toml` succeeds and `(Get-Item phong-3-bao-tap-windows\target\release\phong-3-bao-tap.exe).Length -lt 679424` is `True`.
 
 **Dependencies:** Task 3, Task 6
 
@@ -205,6 +205,6 @@ Source plan: [tasks/v4/plan.md](./plan.md) | Source spec: [tasks/v4/SPEC.md](./S
 ---
 
 ### Checkpoint: After Task 7 (Complete & Release-Ready)
-- [ ] All acceptance criteria in `tasks/v4/SPEC.md` and `tasks/v4/todo.md` are met
-- [ ] Both Cargo crates build, test, and pass Clippy (`-D warnings`) cleanly
-- [ ] Release binary built, verified `< 679,424` bytes, and ready for final manual smoke check
+- [x] All acceptance criteria in `tasks/v4/SPEC.md` and `tasks/v4/todo.md` are met
+- [x] Both Cargo crates build, test, and pass Clippy (`-D warnings`) cleanly
+- [x] Release binary built, verified `< 679,424` bytes, and ready for final manual smoke check

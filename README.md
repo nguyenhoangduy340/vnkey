@@ -8,16 +8,16 @@
 
 ```text
 phong-3-bao-tap-engine/    (Rust)    Core engine xử lý tiếng Việt & bảng gõ tắt
-phong-3-bao-tap-windows/   (Rust)    Ứng dụng Windows — Win32 + WebView2
+phong-3-bao-tap-windows/   (Rust)    Ứng dụng Windows — Native Win32
 ```
 
 ## Tính năng
 
-- **Kiểu gõ:** Telex, Simple Telex, VNI, VIQR, MS Vietnamese
+- **Kiểu gõ:** Simple Telex (mặc định, hỗ trợ `w` → `ư`, `ww` → `w`, giữ nguyên `[`/`]`/`{`/`}`), Telex, VNI
 - **Bảng mã:** Unicode, UTF-8, NCR Decimal/Hex, CP-1258, VIQR, TCVN3, VPS, VISCII, VNU, VNI Windows, VNI Mac
 - **Gõ tắt (Auto-text):** tương thích định dạng EVKey (`key||value`), tối đa 2.048 mục, lưu riêng tại `%APPDATA%\phong-3-bao-tap\macros.txt`
-- **Kiểm tra chính tả, Bỏ dấu tự do, Kiểu mới (oà, uý), Tiếng Tây Nguyên (Êđê)**
-- **Chuyển đổi bảng mã clipboard & văn bản**, loại trừ ứng dụng, bảng mã theo ứng dụng, phím tắt tuỳ chỉnh
+- **Tùy chọn:** Kiểm tra chính tả, Bỏ dấu tự do, Kiểu mới (oà, uý), Gõ tắt (Auto-text), Khởi động cùng Windows
+- **Công cụ:** Loại trừ ứng dụng, gán phím tắt (Chuyển Việt/Anh và chuyển nhanh bảng mã/kiểu gõ), quản lý gõ tắt
 - **Chạy quyền người dùng thường (`asInvoker`)**, 100% offline, không gửi dữ liệu ra ngoài
 
 ## Cài đặt / Build từ mã nguồn
@@ -42,26 +42,27 @@ cargo build --release
 phong-3-bao-tap-engine/    Rust engine — core xử lý tiếng Việt
   src/
     engine.rs              Engine chính (process key, backspace, reset)
-    input.rs               Định nghĩa kiểu gõ (Telex, VNI, …)
+    input.rs               Định nghĩa kiểu gõ (Telex, Simple Telex, VNI, …)
     vnlexi.rs              Xử lý ngữ pháp tiếng Việt (âm, vần, thanh)
     macro_table.rs         Bảng gõ tắt & parser/serializer EVKey
-    charset/               Chuyển đổi bảng mã
+    charset/               Chuyển đổi bảng mã & danh mục bảng mã
+    ffi.rs                 Giao diện C FFI
   tests/integration.rs     Test cases
 
-phong-3-bao-tap-windows/   Ứng dụng Windows
+phong-3-bao-tap-windows/   Ứng dụng Windows (Native Win32)
   src/
     main.rs                Entry point, message pump
     hook.rs                WH_KEYBOARD_LL keyboard hook
     send.rs                SendInput (backspace + Unicode text)
     tray.rs                System tray icon + context menu
-    gui.rs                 Cửa sổ cấu hình & Gõ tắt (WebView2)
-    webview.rs             Shared WebView2 + owner HWND helper
+    gui.rs                 Cửa sổ cấu hình chính (Win32)
+    ui_win32.rs            Trợ giúp Win32 & DPI layout dùng chung
+    macro_gui.rs           Cửa sổ quản lý Gõ tắt & import/export EVKey
     osd.rs                 OSD toast notification
-    info.rs                Cửa sổ giới thiệu
     config.rs              Đọc/ghi config.json & macros.txt
-    converter.rs           Chuyển đổi bảng mã clipboard
     blacklist.rs           Loại trừ ứng dụng
     hotkey.rs              Gán phím tắt
+    debug_log.rs           Ghi log gỡ lỗi (feature debug_hook)
 ```
 
 ## Test

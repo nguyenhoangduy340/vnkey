@@ -67,13 +67,13 @@ See [tasks/v4/todo.md](./todo.md) for detailed acceptance criteria, exact files 
 - [x] Fresh startup defaults to `Simple Telex` (`1`); legacy `input_method: 3|4` and obsolete `HkKind::Im` hotkeys heal to `1` and rewrite `config.json` while `0` preserves `Telex`
 
 ### Phase 3: Documentation & Final Verification
-- [ ] Task 7: Update `README.md` (v3+v4 drift cleanup) and run static grep, release build, and size check
+- [x] Task 7: Update `README.md` (v3+v4 drift cleanup) and run static grep, release build, and size check
 
 ### Checkpoint 3: Complete
-- [ ] All `cargo test`, `cargo clippy -- -D warnings`, and release build checks pass on both crates
-- [ ] Release `phong-3-bao-tap-windows\target\release\phong-3-bao-tap.exe` is smaller than the v3 baseline (`679,424` bytes)
-- [ ] Repo-wide grep confirms zero unintended leftovers (`ede_mode`, `try_ede`, `app_charset`, `converter`, `HOTKEY_ID_CONVERT`, `InputMethod::Viqr`, `InputMethod::MsVi`)
-- [ ] Ready for human review
+- [x] All `cargo test`, `cargo clippy -- -D warnings`, and release build checks pass on both crates
+- [x] Release `phong-3-bao-tap-windows\target\release\phong-3-bao-tap.exe` is smaller than the v3 baseline (`679,424` bytes)
+- [x] Repo-wide grep confirms zero unintended leftovers (`ede_mode`, `try_ede`, `app_charset`, `converter`, `HOTKEY_ID_CONVERT`, `InputMethod::Viqr`, `InputMethod::MsVi`)
+- [x] Ready for human review
 
 ## Risks and Mitigations
 
