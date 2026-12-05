@@ -122,12 +122,12 @@ Source spec: [SPEC.md](SPEC.md) | Plan: [plan.md](plan.md)
 ### Task 7: Native Win32 `Bảng mã theo app` Dialog (`app_charset.rs`)
 **Description:** Replace the WebView2 UI in `phong-3-bao-tap-windows/src/app_charset.rs` with a compact vertical-stacked native Win32 dialog (`SysListView32` or two-column list of `exe` / `Bảng mã`, `Thêm ứng dụng` box with `.exe` `EDIT` + `Chọn (1.5s)` button + `Bảng mã` `COMBOBOX` + `Thêm` button, and `Xóa mục chọn` / status `STATIC` / `Đóng` row). Preserve `get_current_app_charset`, `update_app_charset`, `to_json`, `from_json`, `APP_CHARSETS`, and sorted list indexing, guard async 1.5s cursor-pick callbacks with `IsWindow`, and add unit tests for sorted entry list / removal helpers.
 **Acceptance criteria:**
-- [ ] `app_charset.rs` contains zero HTML/CSS/SVG/JS/WebView2 dependencies and destroys its `HWND`/GDI resources on close.
-- [ ] Add, remove, and 1.5s cursor-pick update `APP_CHARSETS` and `config::save()`, safely ignoring pick results if the dialog closes mid-pick.
-- [ ] Unit tests cover sorted app-charset row building and index-based removal.
+- [x] `app_charset.rs` contains zero HTML/CSS/SVG/JS/WebView2 dependencies and destroys its `HWND`/GDI resources on close.
+- [x] Add, remove, and 1.5s cursor-pick update `APP_CHARSETS` and `config::save()`, safely ignoring pick results if the dialog closes mid-pick.
+- [x] Unit tests cover sorted app-charset row building and index-based removal.
 **Verification:**
-- [ ] Tests pass: `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml`
-- [ ] Clippy passes: `cargo clippy --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets -- -D warnings`
+- [x] Tests pass: `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml`
+- [x] Clippy passes: `cargo clippy --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets -- -D warnings`
 **Dependencies:** Task 1
 **Files likely touched:**
 - `phong-3-bao-tap-windows/src/app_charset.rs`

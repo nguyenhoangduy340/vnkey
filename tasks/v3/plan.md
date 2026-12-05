@@ -64,7 +64,7 @@ Detailed acceptance criteria, verification commands, dependencies, and file list
 
 ### Phase 3: Remaining Dialogs & WebView2 Removal
 - [x] Task 6: Replace `Gán phím` WebView2 dialog with native Win32 dialog (`hotkey.rs`) and hook capture pause (`hook.rs`)
-- [ ] Task 7: Replace `Bảng mã theo app` WebView2 dialog with native Win32 dialog (`app_charset.rs`)
+- [x] Task 7: Replace `Bảng mã theo app` WebView2 dialog with native Win32 dialog (`app_charset.rs`)
 - [ ] Task 8: Delete `webview.rs`, remove `tao` & `wry` from `Cargo.toml`/`Cargo.lock`, run strict Clippy `-D warnings`, and verify size/RAM/process metrics
 
 ### Checkpoint 3: Complete

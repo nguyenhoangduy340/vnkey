@@ -13,6 +13,7 @@ mod tray;
 mod send;
 #[allow(dead_code)] // Consumed incrementally by V3 Tasks 2–7; removed once all Win32 dialogs are wired.
 mod ui_win32;
+#[allow(dead_code)] // Removed in Task 8 after all dialogs migrated off WebView2.
 mod webview;
 
 use std::sync::Mutex;
