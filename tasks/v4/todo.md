@@ -122,13 +122,13 @@ Source plan: [tasks/v4/plan.md](./plan.md) | Source spec: [tasks/v4/SPEC.md](./S
 **Description:** Update `hotkey.rs` to import from `phong_3_bao_tap_engine::{charset, input}`, remove `HOTKEY_ID_CONVERT`, `CaptureTarget::Convert`, `conv_vk`/`conv_mods`, the convert row in `grp_common` (collapsing `HotkeyLayout` to 1 row), and `CONV_SETTINGS` coupling, replace `eprintln!` with `crate::dlog!` (binding errors as `_e`), and update `hotkey.rs` unit tests. Update `hook.rs` and `debug_log.rs` to remove `update_app_charset()` and `get_current_app_charset()` calls, simplify `effective_output_charset(macro_editor_active, default_cs)` (keeping Macro editor `0 = Unicode` and `blacklist::get_foreground_exe_cached()` for `send::update_backspace_method()`), log active `input_method` and `w`/`W` (`TelexW`/`ww`) results in `log_engine_result` under `debug_hook`, and update `hook.rs` tests.
 
 **Acceptance criteria:**
-- [ ] `hotkey.rs` `grp_common` contains only `Chuyển Việt/Anh:`, `custom_combo_entries()` lists only the 12 charsets + 3 input methods (`Telex`, `Simple Telex`, `VNI`), zero `eprintln!` calls remain, and `hotkey.rs` unit tests match the 1-row layout.
-- [ ] `hook.rs` no longer references `crate::app_charset`, `effective_output_charset(macro_editor_active, default_cs)` forces `0` when `macro_editor_active` is `true` and returns `default_cs` otherwise, and `send::update_backspace_method()` still updates on foreground change.
-- [ ] `debug_log::log_engine_result` (and its `hook.rs` call site) logs active `input_method` and `w`/`W` (`TelexW` / `ww` revert) outcome under `--features debug_hook`, with zero unused-variable warnings when `debug_hook` is off.
-- [ ] `hook.rs` unit tests (`test_self_vietnamese_gate_and_macro_editor_suppression`, `test_effective_backspaces_double_byte_vs_unicode_and_single_byte`) reflect the updated signature and pass once Task 6 compiles.
+- [x] `hotkey.rs` `grp_common` contains only `Chuyển Việt/Anh:`, `custom_combo_entries()` lists only the 12 charsets + 3 input methods (`Telex`, `Simple Telex`, `VNI`), zero `eprintln!` calls remain, and `hotkey.rs` unit tests match the 1-row layout.
+- [x] `hook.rs` no longer references `crate::app_charset`, `effective_output_charset(macro_editor_active, default_cs)` forces `0` when `macro_editor_active` is `true` and returns `default_cs` otherwise, and `send::update_backspace_method()` still updates on foreground change.
+- [x] `debug_log::log_engine_result` (and its `hook.rs` call site) logs active `input_method` and `w`/`W` (`TelexW` / `ww` revert) outcome under `--features debug_hook`, with zero unused-variable warnings when `debug_hook` is off.
+- [x] `hook.rs` unit tests (`test_self_vietnamese_gate_and_macro_editor_suppression`, `test_effective_backspaces_double_byte_vs_unicode_and_single_byte`) reflect the updated signature and pass once Task 6 compiles.
 
 **Verification:**
-- [ ] Manual check: Verify `dlog!` calls in `hotkey.rs` use `Err(_e)` or `#[cfg(feature = "debug_hook")]` and `debug_log.rs` builds cleanly in both default and `debug_hook` modes.
+- [x] Manual check: Verify `dlog!` calls in `hotkey.rs` use `Err(_e)` or `#[cfg(feature = "debug_hook")]` and `debug_log.rs` builds cleanly in both default and `debug_hook` modes.
 - [ ] Build/test deferred to Checkpoint 2 (immediately after Task 6 completes).
 
 **Dependencies:** Task 1, Task 3

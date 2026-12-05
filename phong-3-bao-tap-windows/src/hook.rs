@@ -269,7 +269,6 @@ unsafe extern "system" fn ll_keyboard_proc(
                 crate::debug_log::log(&format!("  FG_CHANGED 0x{:X} -> 0x{:X} exe={:?}", prev_fg, fg, exe));
             }
             crate::send::update_backspace_method();
-            crate::app_charset::update_app_charset();
         }
     }
 
@@ -504,7 +503,13 @@ unsafe extern "system" fn ll_keyboard_proc(
             #[cfg(feature = "debug_hook")]
             {
                 let dbg_text = String::from_utf8_lossy(&result.output);
-                crate::debug_log::log_engine_result(ascii, result.processed, result.backspaces, &dbg_text);
+                crate::debug_log::log_engine_result(
+                    ascii,
+                    state.input_method,
+                    result.processed,
+                    result.backspaces,
+                    &dbg_text,
+                );
             }
 
             if result.processed && (result.backspaces > 0 || !result.output.is_empty()) {
@@ -633,15 +638,11 @@ fn should_allow_self_vietnamese(
     is_self && macro_edit_focused && macro_hwnd != 0 && fg_hwnd == macro_hwnd
 }
 
-fn effective_output_charset(
-    macro_editor_active: bool,
-    app_charset: Option<i32>,
-    default_cs: i32,
-) -> i32 {
+fn effective_output_charset(macro_editor_active: bool, default_cs: i32) -> i32 {
     if macro_editor_active {
         0
     } else {
-        app_charset.unwrap_or(default_cs)
+        default_cs
     }
 }
 
@@ -669,12 +670,7 @@ fn prepare_hook_output(
     macro_editor_active: bool,
 ) -> (usize, String, Option<Vec<u8>>) {
     let utf8_text = String::from_utf8_lossy(&result.output).to_string();
-    let app_cs = if macro_editor_active {
-        None
-    } else {
-        crate::app_charset::get_current_app_charset()
-    };
-    let effective_cs = effective_output_charset(macro_editor_active, app_cs, default_cs);
+    let effective_cs = effective_output_charset(macro_editor_active, default_cs);
     let (text, raw_bytes) = convert_output(&utf8_text, effective_cs);
     let backs = effective_backspaces(
         result.backspaces,
@@ -871,9 +867,8 @@ mod tests {
         assert!(!should_allow_self_vietnamese(true, true, 200, 100));
         assert!(should_allow_self_vietnamese(true, true, 100, 100));
 
-        assert_eq!(effective_output_charset(true, Some(20), 40), 0);
-        assert_eq!(effective_output_charset(false, Some(20), 40), 20);
-        assert_eq!(effective_output_charset(false, None, 40), 40);
+        assert_eq!(effective_output_charset(true, 40), 0);
+        assert_eq!(effective_output_charset(false, 40), 40);
 
         assert!(!effective_macro_enabled(true, true));
         assert!(effective_macro_enabled(true, false));

@@ -68,6 +68,7 @@ mod imp {
     /// Log kết quả engine
     pub fn log_engine_result(
         ascii: u8,
+        input_method: i32,
         processed: bool,
         backspaces: usize,
         output: &str,
@@ -75,9 +76,14 @@ mod imp {
         if !is_enabled() {
             return;
         }
+        let w_tag = if ascii.eq_ignore_ascii_case(&b'w') {
+            " [w/TelexW]"
+        } else {
+            ""
+        };
         let msg = format!(
-            "  engine: ascii='{}' (0x{:02X}) processed={} backs={} output={:?}",
-            ascii as char, ascii, processed, backspaces, output
+            "  engine: im={} ascii='{}' (0x{:02X}) processed={} backs={} output={:?}{}",
+            input_method, ascii as char, ascii, processed, backspaces, output, w_tag
         );
         log(&msg);
     }

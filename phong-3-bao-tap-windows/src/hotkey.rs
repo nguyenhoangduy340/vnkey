@@ -4,7 +4,8 @@ use crate::ui_win32::{self, RectPx, UiFont, VerticalStack};
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
 use std::sync::{LazyLock, Mutex};
 
-use phong_3_bao_tap_engine::app_charset::{CS_IDS, CS_NAMES, IM_NAMES, im_name, try_cs_name};
+use phong_3_bao_tap_engine::charset::{CS_IDS, CS_NAMES, try_cs_name};
+use phong_3_bao_tap_engine::input::{IM_NAMES, im_name};
 use windows::Win32::Foundation::*;
 use windows::Win32::UI::Controls::{
     LVS_REPORT, LVS_SHOWSELALWAYS, LVS_SINGLESEL, NMHDR, NM_DBLCLK, WC_LISTVIEWW,
@@ -35,8 +36,6 @@ pub struct CustomHotkey {
 pub struct HotkeySettings {
     pub toggle_vk: u32,
     pub toggle_mods: u32,
-    pub conv_vk: u32,
-    pub conv_mods: u32,
     pub custom: Vec<CustomHotkey>,
 }
 
@@ -44,7 +43,6 @@ pub static HOTKEY_SETTINGS: LazyLock<Mutex<HotkeySettings>> =
     LazyLock::new(|| Mutex::new(HotkeySettings::default()));
 
 pub const HOTKEY_ID_TOGGLE: i32 = 9000;
-pub const HOTKEY_ID_CONVERT: i32 = 9001;
 pub const HOTKEY_ID_CUSTOM_BASE: i32 = 9100;
 
 static HK_OPEN: AtomicBool = AtomicBool::new(false);
@@ -132,21 +130,11 @@ pub fn register_hotkeys(hwnd: HWND) {
     if let Ok(hk) = HOTKEY_SETTINGS.lock() {
         // SAFETY: `hwnd` is the main hidden message window; `RegisterHotKey` tolerates valid VK/mod combos.
         unsafe {
-            if hk.conv_vk != 0 {
-                if let Err(e) = RegisterHotKey(
-                    hwnd,
-                    HOTKEY_ID_CONVERT,
-                    HOT_KEY_MODIFIERS(hk.conv_mods),
-                    hk.conv_vk,
-                ) {
-                    eprintln!("[hotkey] RegisterHotKey conv FAILED: {e}");
-                }
-            }
             for (i, ch) in hk.custom.iter().enumerate() {
                 if ch.vk != 0 {
                     let id = HOTKEY_ID_CUSTOM_BASE + i as i32;
-                    if let Err(e) = RegisterHotKey(hwnd, id, HOT_KEY_MODIFIERS(ch.mods), ch.vk) {
-                        eprintln!("[hotkey] RegisterHotKey custom[{i}] FAILED: {e}");
+                    if let Err(_e) = RegisterHotKey(hwnd, id, HOT_KEY_MODIFIERS(ch.mods), ch.vk) {
+                        crate::dlog!("[hotkey] RegisterHotKey custom[{i}] FAILED: {_e}");
                     }
                 }
             }
@@ -159,7 +147,6 @@ pub fn unregister_hotkeys(hwnd: HWND) {
     // SAFETY: Unregisters hotkey IDs previously registered on `hwnd`.
     unsafe {
         let _ = UnregisterHotKey(hwnd, HOTKEY_ID_TOGGLE);
-        let _ = UnregisterHotKey(hwnd, HOTKEY_ID_CONVERT);
         for i in 0..max_custom {
             let _ = UnregisterHotKey(hwnd, HOTKEY_ID_CUSTOM_BASE + i);
         }
@@ -173,8 +160,8 @@ fn reregister_hotkeys() {
             Ok(mw) => {
                 let _ = PostMessageW(mw, crate::WM_P3BT_REREGISTER_HOTKEYS, WPARAM(0), LPARAM(0));
             }
-            Err(e) => {
-                eprintln!("[hotkey] FindWindowW FAILED: {e}");
+            Err(_e) => {
+                crate::dlog!("[hotkey] FindWindowW FAILED: {_e}");
             }
         }
     }
@@ -198,7 +185,6 @@ pub fn is_toggle_builtin() -> bool {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum CaptureTarget {
     Toggle,
-    Convert,
     Custom(usize),
 }
 
@@ -284,11 +270,6 @@ fn apply_captured_hotkey(
             settings.toggle_mods = mods;
             true
         }
-        CaptureTarget::Convert => {
-            settings.conv_vk = vk;
-            settings.conv_mods = mods;
-            true
-        }
         CaptureTarget::Custom(idx) => {
             if let Some(ch) = settings.custom.get_mut(idx) {
                 ch.vk = vk;
@@ -345,10 +326,6 @@ struct HotkeyLayout {
     box_tog: RectPx,
     btn_tog_set: RectPx,
     btn_tog_clr: RectPx,
-    lbl_conv: RectPx,
-    box_conv: RectPx,
-    btn_conv_set: RectPx,
-    btn_conv_clr: RectPx,
     grp_custom: RectPx,
     lv_custom: RectPx,
     btn_cust_set: RectPx,
@@ -375,10 +352,6 @@ impl HotkeyLayout {
         let mut box_tog = RectPx { x: 0, y: 0, w: 0, h: 0 };
         let mut btn_tog_set = RectPx { x: 0, y: 0, w: 0, h: 0 };
         let mut btn_tog_clr = RectPx { x: 0, y: 0, w: 0, h: 0 };
-        let mut lbl_conv = RectPx { x: 0, y: 0, w: 0, h: 0 };
-        let mut box_conv = RectPx { x: 0, y: 0, w: 0, h: 0 };
-        let mut btn_conv_set = RectPx { x: 0, y: 0, w: 0, h: 0 };
-        let mut btn_conv_clr = RectPx { x: 0, y: 0, w: 0, h: 0 };
 
         let label_w = s(132);
         let btn_w = s(44);
@@ -390,13 +363,6 @@ impl HotkeyLayout {
             let b1;
             (box_tog, b1) = VerticalStack::split_row(r1, box_w, small_gap);
             (btn_tog_set, btn_tog_clr) = VerticalStack::split_row(b1, btn_w, small_gap);
-
-            let row2 = inner.add_row(s(22));
-            let r2;
-            (lbl_conv, r2) = VerticalStack::split_row(row2, label_w, small_gap);
-            let b2;
-            (box_conv, b2) = VerticalStack::split_row(r2, box_w, small_gap);
-            (btn_conv_set, btn_conv_clr) = VerticalStack::split_row(b2, btn_w, small_gap);
         });
 
         let mut lv_custom = RectPx { x: 0, y: 0, w: 0, h: 0 };
@@ -433,10 +399,6 @@ impl HotkeyLayout {
             box_tog,
             btn_tog_set,
             btn_tog_clr,
-            lbl_conv,
-            box_conv,
-            btn_conv_set,
-            btn_conv_clr,
             grp_custom,
             lv_custom,
             btn_cust_set,
@@ -452,21 +414,17 @@ impl HotkeyLayout {
 const ID_HK_BOX_TOG: i32 = 501;
 const ID_HK_BTN_TOG_SET: i32 = 502;
 const ID_HK_BTN_TOG_CLR: i32 = 503;
-const ID_HK_BOX_CONV: i32 = 504;
-const ID_HK_BTN_CONV_SET: i32 = 505;
-const ID_HK_BTN_CONV_CLR: i32 = 506;
-const ID_HK_LV_CUSTOM: i32 = 507;
-const ID_HK_BTN_CUST_SET: i32 = 508;
-const ID_HK_BTN_CUST_DEL: i32 = 509;
-const ID_HK_CB_ADD: i32 = 510;
-const ID_HK_BTN_ADD: i32 = 511;
-const ID_HK_BTN_CLOSE: i32 = 512;
+const ID_HK_LV_CUSTOM: i32 = 504;
+const ID_HK_BTN_CUST_SET: i32 = 505;
+const ID_HK_BTN_CUST_DEL: i32 = 506;
+const ID_HK_CB_ADD: i32 = 507;
+const ID_HK_BTN_ADD: i32 = 508;
+const ID_HK_BTN_CLOSE: i32 = 509;
 
 struct HotkeyWindowState {
     _font: UiFont,
     _small_font: UiFont,
     box_tog: HWND,
-    box_conv: HWND,
     lv_custom: HWND,
     cb_add: HWND,
     lbl_hint: HWND,
@@ -482,17 +440,12 @@ fn set_hk_hint(state: &mut HotkeyWindowState, msg: &str, is_err: bool) {
 fn refresh_hotkey_views(state: &HotkeyWindowState) {
     use windows::Win32::Graphics::Gdi::InvalidateRect;
 
-    let (tog_txt, conv_txt, rows) = {
+    let (tog_txt, rows) = {
         let hk = HOTKEY_SETTINGS.lock().unwrap_or_else(|e| e.into_inner());
         let tog = if state.capturing == Some(CaptureTarget::Toggle) {
             "Nhấn phím…".to_string()
         } else {
             toggle_display(&hk)
-        };
-        let conv = if state.capturing == Some(CaptureTarget::Convert) {
-            "Nhấn phím…".to_string()
-        } else {
-            hotkey_display_text(hk.conv_vk, hk.conv_mods)
         };
         let rows: Vec<(String, String)> = hk
             .custom
@@ -507,15 +460,13 @@ fn refresh_hotkey_views(state: &HotkeyWindowState) {
                 (custom_label(ch), keys)
             })
             .collect();
-        (tog, conv, rows)
+        (tog, rows)
     };
 
     ui_win32::set_window_text(state.box_tog, &tog_txt);
-    ui_win32::set_window_text(state.box_conv, &conv_txt);
     // SAFETY: Forces immediate `WM_CTLCOLORSTATIC` redraw for capture highlight state.
     unsafe {
         let _ = InvalidateRect(state.box_tog, None, true);
-        let _ = InvalidateRect(state.box_conv, None, true);
     }
     ui_win32::populate_listview_2col(state.lv_custom, &rows, true);
 }
@@ -567,12 +518,6 @@ fn handle_captured_key(state: &mut HotkeyWindowState, vk: u32, ctrl: bool, alt: 
                 }
                 ok
             };
-            if applied && target == CaptureTarget::Convert {
-                if let Ok(mut cs) = crate::converter::CONV_SETTINGS.lock() {
-                    cs.hotkey_vk = vk;
-                    cs.hotkey_modifiers = mods;
-                }
-            }
             state.capturing = None;
             set_capturing(false);
             if applied {
@@ -588,37 +533,18 @@ fn handle_captured_key(state: &mut HotkeyWindowState, vk: u32, ctrl: bool, alt: 
     }
 }
 
-fn handle_clear_hotkey(state: &mut HotkeyWindowState, is_toggle: bool) {
+fn handle_clear_toggle_hotkey(state: &mut HotkeyWindowState) {
     cancel_capture(state, "");
     {
         let mut hk = HOTKEY_SETTINGS.lock().unwrap_or_else(|e| e.into_inner());
-        if is_toggle {
-            hk.toggle_vk = 0;
-            hk.toggle_mods = 0;
-            sync_toggle_builtin(&hk);
-        } else {
-            hk.conv_vk = 0;
-            hk.conv_mods = 0;
-        }
-    }
-    if !is_toggle {
-        if let Ok(mut cs) = crate::converter::CONV_SETTINGS.lock() {
-            cs.hotkey_vk = 0;
-            cs.hotkey_modifiers = 0;
-        }
+        hk.toggle_vk = 0;
+        hk.toggle_mods = 0;
+        sync_toggle_builtin(&hk);
     }
     reregister_hotkeys();
     crate::config::save();
     refresh_hotkey_views(state);
-    set_hk_hint(
-        state,
-        if is_toggle {
-            "Đã khôi phục mặc định Ctrl+Shift."
-        } else {
-            "Đã xóa phím tắt chuyển mã."
-        },
-        false,
-    );
+    set_hk_hint(state, "Đã khôi phục mặc định Ctrl+Shift.", false);
 }
 
 fn handle_add_custom(state: &mut HotkeyWindowState) {
@@ -674,9 +600,7 @@ fn handle_hotkey_command(hwnd: HWND, ctrl_id: u16, notify: u16, state: &mut Hotk
     }
     match ctrl_id as i32 {
         ID_HK_BTN_TOG_SET => start_capture(hwnd, state, CaptureTarget::Toggle),
-        ID_HK_BTN_TOG_CLR => handle_clear_hotkey(state, true),
-        ID_HK_BTN_CONV_SET => start_capture(hwnd, state, CaptureTarget::Convert),
-        ID_HK_BTN_CONV_CLR => handle_clear_hotkey(state, false),
+        ID_HK_BTN_TOG_CLR => handle_clear_toggle_hotkey(state),
         ID_HK_BTN_CUST_SET => {
             if let Some(idx) = ui_win32::listview_selected_index(state.lv_custom) {
                 start_capture(hwnd, state, CaptureTarget::Custom(idx));
@@ -747,10 +671,8 @@ unsafe extern "system" fn hotkey_wnd_proc(
                     return res;
                 }
                 let ctl = HWND(lparam.0 as *mut std::ffi::c_void);
-                let is_active_box = (ctl == state.box_tog
-                    && state.capturing == Some(CaptureTarget::Toggle))
-                    || (ctl == state.box_conv
-                        && state.capturing == Some(CaptureTarget::Convert));
+                let is_active_box =
+                    ctl == state.box_tog && state.capturing == Some(CaptureTarget::Toggle);
                 if is_active_box {
                     return ui_win32::paint_static_text(wparam, ui_win32::CAPTURE_AMBER_COLOR);
                 }
@@ -846,11 +768,6 @@ fn run_hotkey() {
     let btn_tog_set = ui_win32::create_child(hwnd, btn_class, "Gán", btn_style, WINDOW_EX_STYLE::default(), layout.btn_tog_set, ID_HK_BTN_TOG_SET, &font, hinstance);
     ui_win32::create_child(hwnd, btn_class, "Xóa", btn_style, WINDOW_EX_STYLE::default(), layout.btn_tog_clr, ID_HK_BTN_TOG_CLR, &font, hinstance);
 
-    ui_win32::create_child(hwnd, static_class, "Chuyển mã Clipboard:", lbl_mid, WINDOW_EX_STYLE::default(), layout.lbl_conv, 0, &font, hinstance);
-    let box_conv = ui_win32::create_child(hwnd, edit_class, "", ro_edit_style, edt_ex, layout.box_conv, ID_HK_BOX_CONV, &font, hinstance);
-    ui_win32::create_child(hwnd, btn_class, "Gán", btn_style, WINDOW_EX_STYLE::default(), layout.btn_conv_set, ID_HK_BTN_CONV_SET, &font, hinstance);
-    ui_win32::create_child(hwnd, btn_class, "Xóa", btn_style, WINDOW_EX_STYLE::default(), layout.btn_conv_clr, ID_HK_BTN_CONV_CLR, &font, hinstance);
-
     ui_win32::create_child(hwnd, btn_class, "Phím tắt chuyển nhanh", grp_style, WINDOW_EX_STYLE::default(), layout.grp_custom, 0, &font, hinstance);
     let lv_custom = ui_win32::create_child(hwnd, WC_LISTVIEWW, "", lv_style, WINDOW_EX_STYLE::default(), layout.lv_custom, ID_HK_LV_CUSTOM, &font, hinstance);
 
@@ -887,7 +804,6 @@ fn run_hotkey() {
         _font: font,
         _small_font: small_font,
         box_tog,
-        box_conv,
         lv_custom,
         cb_add,
         lbl_hint,
@@ -993,9 +909,6 @@ mod tests {
         assert!(apply_captured_hotkey(&mut settings, CaptureTarget::Toggle, 0x5A, 1));
         assert_eq!((settings.toggle_vk, settings.toggle_mods), (0x5A, 1));
 
-        assert!(apply_captured_hotkey(&mut settings, CaptureTarget::Convert, 0x43, 6));
-        assert_eq!((settings.conv_vk, settings.conv_mods), (0x43, 6));
-
         assert!(apply_captured_hotkey(&mut settings, CaptureTarget::Custom(1), 0x71, 2));
         assert_eq!((settings.custom[1].vk, settings.custom[1].mods), (0x71, 2));
         assert!(!apply_captured_hotkey(&mut settings, CaptureTarget::Custom(99), 0x71, 2));
@@ -1017,13 +930,14 @@ mod tests {
 
         let entries = custom_combo_entries();
         assert_eq!(entries.len(), CS_IDS.len() + IM_NAMES.len());
+        assert_eq!(IM_NAMES.len(), 3);
         assert_eq!(entries[0].0, HkKind::Cs);
         assert_eq!(entries[CS_IDS.len()].0, HkKind::Im);
 
         let layout = HotkeyLayout::compute(96);
         assert!(layout.client_w > 0 && layout.client_w <= 440);
         assert!(layout.client_h > 0 && layout.client_h <= 420);
-        assert!(layout.lbl_conv.w >= 132);
+        assert!(layout.lbl_tog.w >= 132);
         assert!(layout.grp_common.y + layout.grp_common.h < layout.grp_custom.y);
         assert!(layout.grp_custom.y + layout.grp_custom.h < layout.btn_close.y);
     }
