@@ -56,9 +56,9 @@ Source plan: [tasks/plan.md](./plan.md) | Source spec: [SPEC.md](../SPEC.md)
 ## Task 3: Implement `ConfigStore` (with legacy migration) & `AppClassifier` (VM/RDP, quirks, blacklist)
 **Description:** Implement `ConfigStore.swift` (debounced atomic write to `~/Library/Application Support/phong-3-bao-tap/config.json` and `macros.txt`, `macros.txt.bak` backup, legacy `"macros"` / `"cs_hotkeys"` migration, unsupported `input_method` fallback to `1`, obsolete `HkKind::Im` pruning) and `AppClassifier.swift` (event-driven `NSWorkspace.didActivateApplicationNotification` frontmost bundle ID cache, self detection, VM/RDP pass-through list, user blacklist matching, and browser/terminal quirk flags) plus unit tests.
 **Acceptance criteria:**
-- [ ] Default config matches Windows v4 (`input_method = 1`, `output_charset = 1`, `viet_mode = true`, `spell_check = true`, `free_marking = true`, `modern_style = true`, `macro_enabled = false`).
-- [ ] Atomic writes use temp file + `fsync` + `rename` without blocking callers; `AppClassifier` performs zero polling.
-- [ ] Unit tests verify config defaults, legacy healing, blacklist matching, and VM/browser classification.
+- [x] Default config matches Windows v4 (`input_method = 1`, `output_charset = 1`, `viet_mode = true`, `spell_check = true`, `free_marking = true`, `modern_style = true`, `macro_enabled = false`).
+- [x] Atomic writes use temp file + `fsync` + `rename` without blocking callers; `AppClassifier` performs zero polling.
+- [x] Unit tests verify config defaults, legacy healing, blacklist matching, and VM/browser classification.
 **Verification:**
 - [ ] Verified on `macos-latest` CI / Mac: `swift test --package-path phong-3-bao-tap-macos --filter "ConfigStoreTests|AppClassifierTests"`
 **Dependencies:** Task 2
