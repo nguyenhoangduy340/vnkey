@@ -9,13 +9,13 @@ Source spec: [SPEC.md](SPEC.md) | Plan: [plan.md](plan.md)
 ### Task 1: Add Common Controls v6 Manifest, `Win32_UI_Controls`, and `ui_win32.rs` Foundation
 **Description:** Add the `Microsoft.Windows.Common-Controls` (`version="6.0.0.0"`) `<dependency>` block to `phong-3-bao-tap-windows/phong-3-bao-tap.manifest` while preserving `level="asInvoker" uiAccess="false"`, add `"Win32_UI_Controls"` to `windows.features` in `phong-3-bao-tap-windows/Cargo.toml` (retaining `tao`/`wry` temporarily until Task 8), and create `phong-3-bao-tap-windows/src/ui_win32.rs` (wired in `src/main.rs`) containing shared Win32 helpers: `init_common_controls()` (`InitCommonControlsEx`), `UiFont` RAII wrapper for Segoe UI (`HFONT`), `ComAptGuard` / `init_com_apartment()`, `to_wide_null` / `to_wide_double_null`, DPI-scaled `VerticalStack` layout helpers, `focus_existing_window` (`IsWindow` + `ShowWindow(SW_RESTORE)` + `SetForegroundWindow`), window class/HWND creation + message-pump helpers with `GWLP_USERDATA` cleanup on `WM_NCDESTROY`, and unit tests for wide strings, DPI scaling, and vertical-stack layout math.
 **Acceptance criteria:**
-- [ ] `phong-3-bao-tap.manifest` declares `Microsoft.Windows.Common-Controls` `6.0.0.0` and keeps `level="asInvoker" uiAccess="false"`.
-- [ ] `src/ui_win32.rs` provides `InitCommonControlsEx`, RAII `UiFont`, `ComAptGuard`, `to_wide_null`/`to_wide_double_null`, DPI-scaled vertical-stack layout helpers, and `IsWindow`/`SetForegroundWindow` focus guard with unit tests.
-- [ ] Every `unsafe` block in `ui_win32.rs` has a `// SAFETY:` comment and frees GDI/`GWLP_USERDATA` handles cleanly.
+- [x] `phong-3-bao-tap.manifest` declares `Microsoft.Windows.Common-Controls` `6.0.0.0` and keeps `level="asInvoker" uiAccess="false"`.
+- [x] `src/ui_win32.rs` provides `InitCommonControlsEx`, RAII `UiFont`, `ComAptGuard`, `to_wide_null`/`to_wide_double_null`, DPI-scaled vertical-stack layout helpers, and `IsWindow`/`SetForegroundWindow` focus guard with unit tests.
+- [x] Every `unsafe` block in `ui_win32.rs` has a `// SAFETY:` comment and frees GDI/`GWLP_USERDATA` handles cleanly.
 **Verification:**
-- [ ] Tests pass: `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml`
-- [ ] Clippy passes: `cargo clippy --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets -- -D warnings`
-- [ ] Feature build succeeds: `cargo check --manifest-path phong-3-bao-tap-windows\Cargo.toml --features debug_hook`
+- [x] Tests pass: `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml`
+- [x] Clippy passes: `cargo clippy --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets -- -D warnings`
+- [x] Feature build succeeds: `cargo check --manifest-path phong-3-bao-tap-windows\Cargo.toml --features debug_hook`
 **Dependencies:** None
 **Files likely touched:**
 - `phong-3-bao-tap-windows/Cargo.toml`

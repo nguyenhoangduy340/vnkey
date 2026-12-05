@@ -12,6 +12,8 @@ mod info;
 mod osd;
 mod tray;
 mod send;
+#[allow(dead_code)] // Consumed incrementally by V3 Tasks 2–7; removed once all Win32 dialogs are wired.
+mod ui_win32;
 mod webview;
 
 use std::sync::Mutex;

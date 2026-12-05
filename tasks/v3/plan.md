@@ -48,7 +48,7 @@ Phase 3: Remaining Dialogs & WebView2 Removal
 Detailed acceptance criteria, verification commands, dependencies, and file lists live in [todo.md](todo.md).
 
 ### Phase 1: Foundation & Main Config Window
-- [ ] Task 1: Add Common Controls v6 manifest, `Win32_UI_Controls` Cargo feature, and shared `ui_win32.rs` foundation
+- [x] Task 1: Add Common Controls v6 manifest, `Win32_UI_Controls` Cargo feature, and shared `ui_win32.rs` foundation
 - [ ] Task 2: Replace Config WebView2 UI with compact vertical-stack Win32 window (`gui.rs`), fold/delete `info.rs`, and route `tray.rs` `IDM_INFO`
 
 ### Checkpoint 1: Foundation & Config Window
