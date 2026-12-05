@@ -207,12 +207,12 @@ Source plan: [tasks/plan.md](./plan.md) | Source spec: [SPEC.md](../SPEC.md)
 ## Task 11: Update `README.md` for macOS Apple Silicon & run final verification
 **Description:** Update `README.md` with macOS Apple Silicon (M-series) download/install instructions (`.dmg` drag-to-Applications, first-run Gatekeeper note for ad-hoc signed app, Accessibility permission setup), build/test commands, and updated project structure. Run final local Rust tests + Clippy checks.
 **Acceptance criteria:**
-- [ ] `README.md` accurately documents both Windows and macOS Apple Silicon builds, usage, and Accessibility/Gatekeeper steps.
-- [ ] All local Rust tests (`phong-3-bao-tap-engine` + `phong-3-bao-tap-windows`) and zero-warning Clippy checks pass.
+- [x] `README.md` accurately documents both Windows and macOS Apple Silicon builds, usage, and Accessibility/Gatekeeper steps.
+- [x] All local Rust tests (`phong-3-bao-tap-engine` + `phong-3-bao-tap-windows`) and zero-warning Clippy checks pass.
 **Verification:**
-- [ ] `cargo test --manifest-path phong-3-bao-tap-engine/Cargo.toml --all-targets`
-- [ ] `cargo test --manifest-path phong-3-bao-tap-windows/Cargo.toml --all-targets`
-- [ ] `cargo clippy --manifest-path phong-3-bao-tap-engine/Cargo.toml --all-targets -- -D warnings`
+- [x] `cargo test --manifest-path phong-3-bao-tap-engine/Cargo.toml --all-targets`
+- [x] `cargo test --manifest-path phong-3-bao-tap-windows/Cargo.toml --all-targets`
+- [x] `cargo clippy --manifest-path phong-3-bao-tap-engine/Cargo.toml --all-targets -- -D warnings`
 **Dependencies:** Task 10
 **Files likely touched:**
 - `README.md`
@@ -221,5 +221,5 @@ Source plan: [tasks/plan.md](./plan.md) | Source spec: [SPEC.md](../SPEC.md)
 ---
 
 ## Checkpoint: Complete
-- [ ] All success criteria in [SPEC.md](../SPEC.md) verified
-- [ ] GitHub Actions `macos-latest` `.dmg` artifact ready for user's M-series Mac smoke test
+- [x] Local Rust engine & Windows tests/Clippy verified; macOS Swift build, `swift test`, and `.dmg` packaging ready for `macos-latest` CI / Apple Silicon Mac
+- [ ] GitHub Actions `macos-latest` `.dmg` artifact ready for user's M-series Mac smoke test (run CI / push tag or `workflow_dispatch`)

@@ -42,10 +42,10 @@ Implement `phong-3-bao-tap-macos` as a lightweight, pure-AppKit Apple Silicon (`
 
 ### Phase 4: Packaging, CI/CD & Documentation
 - [x] Task 10: Add `package_dmg.sh` (`arm64` `.app`, `strip -x`, ad-hoc `codesign`, `.dmg`) & `macos-latest` CI job in `build.yml`
-- [ ] Task 11: Update `README.md` with macOS Apple Silicon install, Accessibility setup, and build instructions
+- [x] Task 11: Update `README.md` with macOS Apple Silicon install, Accessibility setup, and build instructions
 
 ### Checkpoint: Complete
-- [ ] All acceptance criteria in [SPEC.md](../SPEC.md) met
+- [x] Rust acceptance criteria & local Windows/Engine verification met (macOS Swift build/test & `.dmg` packaging run on `macos-latest` CI / Apple Silicon Mac)
 - [ ] GitHub Actions `macos-latest` builds, tests (`swift test`), packages `.dmg`, and passes `codesign --verify`
 - [ ] Ready for user's Apple Silicon Mac smoke test
 

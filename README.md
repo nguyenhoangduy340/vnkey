@@ -1,14 +1,15 @@
-# Phong 3 Bão Táp — Bộ gõ tiếng Việt cho Windows
+# Phong 3 Bão Táp — Bộ gõ tiếng Việt cho Windows & macOS (Apple Silicon)
 
 [![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
 
-**Phong 3 Bão Táp** (`phong-3-bao-tap`) là bộ gõ tiếng Việt mã nguồn mở cho **Windows**, phát triển (fork) từ dự án mã nguồn mở VnKey (GPL-3.0-or-later) với engine viết bằng **Rust**.
+**Phong 3 Bão Táp** (`phong-3-bao-tap`) là bộ gõ tiếng Việt mã nguồn mở cho **Windows** và **macOS (Apple Silicon M-series)**, phát triển (fork) từ dự án mã nguồn mở VnKey (GPL-3.0-or-later) với engine viết bằng **Rust**.
 
 ## Kiến trúc
 
 ```text
 phong-3-bao-tap-engine/    (Rust)    Core engine xử lý tiếng Việt & bảng gõ tắt
 phong-3-bao-tap-windows/   (Rust)    Ứng dụng Windows — Native Win32
+phong-3-bao-tap-macos/     (Swift)   Ứng dụng macOS (Apple Silicon) — Native AppKit + CGEventTap
 ```
 
 ## Tính năng
@@ -22,10 +23,21 @@ phong-3-bao-tap-windows/   (Rust)    Ứng dụng Windows — Native Win32
 
 ## Cài đặt / Build từ mã nguồn
 
+### Windows
 ```powershell
 cd phong-3-bao-tap-windows
 cargo build --release
 # → target\release\phong-3-bao-tap.exe
+```
+
+### macOS (Apple Silicon — M-series, macOS 13+)
+- **Cài đặt từ file phát hành:** Tải `Phong-3-Bao-Tap-macOS-arm64.dmg`, kéo `Phong 3 Bao Tap.app` vào `Applications`.
+  - Do bản build dùng ad-hoc signing, lần mở đầu tiên chạy `xattr -cr "/Applications/Phong 3 Bao Tap.app"` (hoặc chuột phải → **Open**) và cấp quyền **Accessibility** (`System Settings → Privacy & Security → Accessibility`).
+- **Build & đóng gói `.dmg` từ mã nguồn (trên Mac Apple Silicon):**
+```bash
+rustup target add aarch64-apple-darwin
+./phong-3-bao-tap-macos/scripts/package_dmg.sh
+# → phong-3-bao-tap-macos/dist/Phong-3-Bao-Tap-macOS-arm64.dmg
 ```
 
 ## Sử dụng
@@ -70,6 +82,11 @@ phong-3-bao-tap-windows/   Ứng dụng Windows (Native Win32)
 ```powershell
 cargo test --manifest-path phong-3-bao-tap-engine\Cargo.toml
 cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml
+```
+
+Trên macOS (Apple Silicon):
+```bash
+swift test --package-path phong-3-bao-tap-macos
 ```
 
 ## Giấy phép & Bản quyền
