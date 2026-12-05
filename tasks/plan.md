@@ -35,10 +35,10 @@ Implement `phong-3-bao-tap-macos` as a lightweight, pure-AppKit Apple Silicon (`
 - [x] Task 6: Implement `AppRunner`, `AppDelegate` (`Edit` menu, zero-polling AX), `MenuBarController` & `OsdPanel`
 - [x] Task 7: Implement `UiKitMac` & `SettingsWindowController` (compact Config window + `SMAppService`)
 - [x] Task 8: Implement `MacrosWindowController` (`Gõ tắt` + live Vietnamese typing + EVKey import/export)
-- [ ] Task 9: Implement `BlacklistWindowController` (1.5s cursor picker) & `HotkeysWindowController` (live capture)
+- [x] Task 9: Implement `BlacklistWindowController` (1.5s cursor picker) & `HotkeysWindowController` (live capture)
 
 ### Checkpoint: Full macOS App Feature Parity
-- [ ] All 4 AppKit windows, menu bar interactions, OSD toast, and Accessibility prompt mirror `phong-3-bao-tap-windows` v4
+- [x] All 4 AppKit windows, menu bar interactions, OSD toast, and Accessibility prompt mirror `phong-3-bao-tap-windows` v4
 
 ### Phase 4: Packaging, CI/CD & Documentation
 - [ ] Task 10: Add `package_dmg.sh` (`arm64` `.app`, `strip -x`, ad-hoc `codesign`, `.dmg`) & `macos-latest` CI job in `build.yml`

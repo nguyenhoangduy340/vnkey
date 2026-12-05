@@ -167,9 +167,9 @@ Source plan: [tasks/plan.md](./plan.md) | Source spec: [SPEC.md](../SPEC.md)
 ## Task 9: Implement `BlacklistWindowController` (1.5s cursor picker) & `HotkeysWindowController` (live capture)
 **Description:** Implement `BlacklistWindowController.swift` (`Loại trừ ứng dụng — Phong 3 Bão Táp` mirroring `blacklist.rs`: list, manual input + `Thêm`, `Chọn bằng chuột (1.5s)` via `CGWindowListCopyWindowInfo` hit-testing, `Xóa mục chọn`, status, `Đóng`) and `HotkeysWindowController.swift` (`Gán phím tắt — Phong 3 Bão Táp` mirroring `hotkey.rs`: `Chuyển Việt/Anh:` + `Gán` + `Xóa`, `Phím tắt chuyển nhanh` 2-column table + `Gán phím` + `Xóa mục` + dropdown + `Thêm`, live capture pausing `EventTapManager` and cancelling on `windowDidResignKey`).
 **Acceptance criteria:**
-- [ ] `Chọn bằng chuột (1.5s)` resolves the hovered window's `bundleIdentifier` without Screen Recording permission.
-- [ ] `HotkeysWindowController` captures modifier-only and chord hotkeys using canonical VK IDs and updates `ConfigStore` + `MenuBarController` immediately.
-- [ ] Both controllers release cleanly (`= nil`) on `windowWillClose`.
+- [x] `Chọn bằng chuột (1.5s)` resolves the hovered window's `bundleIdentifier` without Screen Recording permission.
+- [x] `HotkeysWindowController` captures modifier-only and chord hotkeys using canonical VK IDs and updates `ConfigStore` + `MenuBarController` immediately.
+- [x] Both controllers release cleanly (`= nil`) on `windowWillClose`.
 **Verification:**
 - [ ] Build succeeds on `macos-latest` CI / Mac: `swift build --package-path phong-3-bao-tap-macos`
 **Dependencies:** Task 7
@@ -182,7 +182,7 @@ Source plan: [tasks/plan.md](./plan.md) | Source spec: [SPEC.md](../SPEC.md)
 
 ## Checkpoint: Full macOS App Feature Parity
 - [ ] Full Swift executable (`P3BTMac`) builds with `-Osize` and `-dead_strip` on `macos-latest`
-- [ ] All Windows v4 UI windows, controls, and behaviors are implemented in pure AppKit
+- [x] All Windows v4 UI windows, controls, and behaviors are implemented in pure AppKit
 
 ---
 
