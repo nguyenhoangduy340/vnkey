@@ -149,7 +149,6 @@ pub extern "C" fn p3bt_set_options(
     modern_style: i32,
     spell_check: i32,
     auto_restore: i32,
-    ede_mode: i32,
     macro_enabled: i32,
 ) {
     with_engine(|engine| {
@@ -157,7 +156,6 @@ pub extern "C" fn p3bt_set_options(
         engine.options.modern_style = modern_style != 0;
         engine.options.spell_check_enabled = spell_check != 0;
         engine.options.auto_non_vn_restore = auto_restore != 0;
-        engine.options.ede_mode = ede_mode != 0;
         engine.options.macro_enabled = macro_enabled != 0;
     });
 }
@@ -369,7 +367,6 @@ pub unsafe extern "C" fn p3bt_engine_set_options(
     modern_style: i32,
     spell_check: i32,
     auto_restore: i32,
-    ede_mode: i32,
     macro_enabled: i32,
 ) {
     if engine.is_null() {
@@ -380,7 +377,6 @@ pub unsafe extern "C" fn p3bt_engine_set_options(
     e.options.modern_style = modern_style != 0;
     e.options.spell_check_enabled = spell_check != 0;
     e.options.auto_non_vn_restore = auto_restore != 0;
-    e.options.ede_mode = ede_mode != 0;
     e.options.macro_enabled = macro_enabled != 0;
 }
 

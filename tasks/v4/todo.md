@@ -39,14 +39,14 @@ Source plan: [tasks/v4/plan.md](./plan.md) | Source spec: [tasks/v4/SPEC.md](./S
 **Description:** Remove `Options::ede_mode` from `lib.rs`, remove `try_ede`, `emit_ede_char`, and the `ede_mode` dispatch branch from `engine.rs`, and cleanly remove the `ede_mode: i32` parameter from `p3bt_set_options` and `p3bt_engine_set_options` in `ffi.rs`.
 
 **Acceptance criteria:**
-- [ ] `Options` in `phong-3-bao-tap-engine/src/lib.rs` no longer has `ede_mode`, and `engine.rs` no longer contains `try_ede`, `emit_ede_char`, or the `self.options.ede_mode` check in `dispatch_event`.
-- [ ] `p3bt_set_options` and `p3bt_engine_set_options` in `phong-3-bao-tap-engine/src/ffi.rs` take 5 and 6 parameters respectively (no `ede_mode` parameter).
-- [ ] All engine unit and integration tests compile and pass with zero Clippy warnings.
+- [x] `Options` in `phong-3-bao-tap-engine/src/lib.rs` no longer has `ede_mode`, and `engine.rs` no longer contains `try_ede`, `emit_ede_char`, or the `self.options.ede_mode` check in `dispatch_event`.
+- [x] `p3bt_set_options` and `p3bt_engine_set_options` in `phong-3-bao-tap-engine/src/ffi.rs` take 5 and 6 parameters respectively (no `ede_mode` parameter).
+- [x] All engine unit and integration tests compile and pass with zero Clippy warnings.
 
 **Verification:**
-- [ ] Tests pass: `cargo test --manifest-path phong-3-bao-tap-engine\Cargo.toml --all-targets`
-- [ ] Lint passes: `cargo clippy --manifest-path phong-3-bao-tap-engine\Cargo.toml --all-targets -- -D warnings`
-- [ ] Manual check: Grep `phong-3-bao-tap-engine/` for `ede_mode`, `try_ede`, `emit_ede_char` returns zero matches.
+- [x] Tests pass: `cargo test --manifest-path phong-3-bao-tap-engine\Cargo.toml --all-targets`
+- [x] Lint passes: `cargo clippy --manifest-path phong-3-bao-tap-engine\Cargo.toml --all-targets -- -D warnings`
+- [x] Manual check: Grep `phong-3-bao-tap-engine/` for `ede_mode`, `try_ede`, `emit_ede_char` returns zero matches.
 
 **Dependencies:** Task 1
 
