@@ -25,8 +25,8 @@ static IS_CONSOLE: AtomicBool = AtomicBool::new(false);
 /// → gõ password login OS trong VM không được, phím bị nuốt.
 static IS_VM: AtomicBool = AtomicBool::new(false);
 
-/// Foreground là chính Phong 3 Bão Táp (WebView2 dialog). Hook pass-through hoàn toàn,
-/// Vietnamese input được xử lý qua JavaScript + IPC bên trong WebView2.
+/// Foreground là chính Phong 3 Bão Táp. Mặc định hook pass-through (trừ khi
+/// một ô nhập liệu `Gõ tắt` đang focus để gõ tiếng Việt trực tiếp).
 static IS_SELF: AtomicBool = AtomicBool::new(false);
 
 /// Firefox-based: cần gửi U+202F (empty char) trước backspace.
@@ -98,8 +98,7 @@ pub fn update_backspace_method() {
         crate::dlog!("  VM_MODE exe={:?}", exe);
     }
 
-    // Detect self (Phong 3 Bao Tap's own WebView2 windows): hook pass-through,
-    // Vietnamese input xử lý qua JS+IPC trong WebView2.
+    // Detect self (Phong 3 Bao Tap's own windows).
     let is_self = exe.as_ref()
         .map(|e| e.eq_ignore_ascii_case("phong-3-bao-tap.exe"))
         .unwrap_or(false);
@@ -121,9 +120,12 @@ pub fn update_backspace_method() {
         .map(|e| CONSOLE_APPS.iter().any(|app| app.eq_ignore_ascii_case(e)))
         .unwrap_or(false);
     IS_CONSOLE.store(is_console, Ordering::Relaxed);
-    let use_vk = is_console || exe.as_ref()
-        .map(|e| VK_BACK_APPS.iter().any(|app| app.eq_ignore_ascii_case(e)))
-        .unwrap_or(false);
+    // Native Win32 EDIT controls inside our own dialogs use clean VK_BACK rather than Shift+Left.
+    let use_vk = is_self
+        || is_console
+        || exe.as_ref()
+            .map(|e| VK_BACK_APPS.iter().any(|app| app.eq_ignore_ascii_case(e)))
+            .unwrap_or(false);
     USE_VK_BACK.store(use_vk, Ordering::Relaxed);
     if is_console {
         crate::dlog!("  CONSOLE_MODE exe={:?}", exe);
@@ -141,7 +143,7 @@ pub fn is_vm_app() -> bool {
     IS_VM.load(Ordering::Relaxed)
 }
 
-/// Foreground là chính Phong 3 Bão Táp — hook pass-through, JS+IPC xử lý Vietnamese.
+/// Foreground là chính Phong 3 Bão Táp — hook mặc định pass-through (trừ ô nhập Gõ tắt).
 pub fn is_self() -> bool {
     IS_SELF.load(Ordering::Relaxed)
 }

@@ -239,6 +239,7 @@ unsafe extern "system" fn ll_keyboard_proc(
     // - Enter/Tab/Escape → reset engine
     // - Space → soft reset
     // - Click chuột chuyển field → gap > 5 giây (di chuột + click + gõ)
+    let fg = GetForegroundWindow().0 as isize;
     {
         let now_tick = kb.time;
         let last_tick = LAST_PHYSICAL_KEY_TIME.swap(now_tick, Ordering::Relaxed);
@@ -254,7 +255,6 @@ unsafe extern "system" fn ll_keyboard_proc(
         }
 
         // Cập nhật phương thức backspace khi app thay đổi
-        let fg = GetForegroundWindow().0 as isize;
         let prev_fg = LAST_FOREGROUND.swap(fg, Ordering::Relaxed);
         if fg != prev_fg {
             #[cfg(feature = "debug_hook")]
@@ -267,9 +267,15 @@ unsafe extern "system" fn ll_keyboard_proc(
         }
     }
 
-    // Phong 3 Bao Tap's own windows: hook pass-through, Vietnamese xử lý qua JS+IPC.
-    // Vẫn cho Ctrl+Shift toggle hoạt động (xử lý ở keyup handler bên trên).
-    if crate::send::is_self() {
+    // Các cửa sổ của Phong 3 Bão Táp mặc định pass-through, trừ các ô nhập liệu Gõ tắt
+    // (được gõ tiếng Việt trực tiếp và tắt tự mở rộng macro).
+    let macro_editor_active = should_allow_self_vietnamese(
+        crate::send::is_self(),
+        crate::gui::is_macro_edit_focused(),
+        fg,
+        crate::gui::macro_window_hwnd(),
+    );
+    if crate::send::is_self() && !macro_editor_active {
         crate::dlog!("  SELF_PASSTHROUGH");
         return call_next(code, wparam, lparam);
     }
@@ -391,7 +397,7 @@ unsafe extern "system" fn ll_keyboard_proc(
                     if should_expand_trigger(
                         key_vk,
                         state.viet_mode,
-                        state.macro_enabled,
+                        effective_macro_enabled(state.macro_enabled, macro_editor_active),
                         !state.engine.macro_table.is_empty(),
                         ctrl || alt || win,
                         shift,
@@ -399,7 +405,8 @@ unsafe extern "system" fn ll_keyboard_proc(
                         state.sync_options();
                         let result = state.engine.process(trigger_code);
                         if result.processed && (result.backspaces > 0 || !result.output.is_empty()) {
-                            let (backs, text, raw_bytes) = prepare_hook_output(&result, state.output_charset);
+                            let (backs, text, raw_bytes) =
+                                prepare_hook_output(&result, state.output_charset, macro_editor_active);
                             drop(guard);
                             crate::send::send_output(backs, &text, raw_bytes.as_deref());
                         }
@@ -423,7 +430,7 @@ unsafe extern "system" fn ll_keyboard_proc(
                     if should_expand_trigger(
                         VK_SPACE,
                         state.viet_mode,
-                        state.macro_enabled,
+                        effective_macro_enabled(state.macro_enabled, macro_editor_active),
                         !state.engine.macro_table.is_empty(),
                         ctrl || alt || win,
                         shift,
@@ -431,7 +438,8 @@ unsafe extern "system" fn ll_keyboard_proc(
                         state.sync_options();
                         let result = state.engine.process(0x20);
                         if result.processed && (result.backspaces > 0 || !result.output.is_empty()) {
-                            let (backs, text, raw_bytes) = prepare_hook_output(&result, state.output_charset);
+                            let (backs, text, raw_bytes) =
+                                prepare_hook_output(&result, state.output_charset, macro_editor_active);
                             drop(guard);
                             crate::send::send_output(backs, &text, raw_bytes.as_deref());
                             crate::dlog_elapsed!(hook_start, "HOOK_TOTAL");
@@ -456,7 +464,7 @@ unsafe extern "system" fn ll_keyboard_proc(
 
     // Xử lý Backspace
     if VIRTUAL_KEY(vk as u16) == VK_BACK {
-        return handle_backspace(code, wparam, lparam);
+        return handle_backspace(code, wparam, lparam, macro_editor_active);
     }
 
     // Chuyển mã VK sang ký tự ASCII có xét trạng thái Shift
@@ -485,8 +493,7 @@ unsafe extern "system" fn ll_keyboard_proc(
     // Sửa lỗi thanh địa chỉ Chrome và các trường autocomplete khác.
     if let Ok(mut guard) = ENGINE.try_lock() {
         if let Some(state) = guard.as_mut() {
-            state.sync_options();
-            let result = state.engine.process(ascii as u32);
+            let result = process_key_with_macro_suppression(state, ascii, macro_editor_active);
 
             #[cfg(feature = "debug_hook")]
             {
@@ -495,7 +502,8 @@ unsafe extern "system" fn ll_keyboard_proc(
             }
 
             if result.processed && (result.backspaces > 0 || !result.output.is_empty()) {
-                let (backs, text, raw_bytes) = prepare_hook_output(&result, state.output_charset);
+                let (backs, text, raw_bytes) =
+                    prepare_hook_output(&result, state.output_charset, macro_editor_active);
                 drop(guard);
                 crate::dlog!("  SEND_OUTPUT backs={} text={:?}", backs, text);
                 crate::send::send_output(backs, &text, raw_bytes.as_deref());
@@ -533,6 +541,7 @@ unsafe fn handle_backspace(
     code: i32,
     wparam: WPARAM,
     lparam: LPARAM,
+    macro_editor_active: bool,
 ) -> LRESULT {
     let mut send_data: Option<(usize, String, Option<Vec<u8>>)> = None;
     if let Ok(mut guard) = ENGINE.try_lock() {
@@ -540,7 +549,11 @@ unsafe fn handle_backspace(
             let result = state.engine.process_backspace();
 
             if result.processed && result.backspaces > 1 {
-                send_data = Some(prepare_hook_output(&result, state.output_charset));
+                send_data = Some(prepare_hook_output(
+                    &result,
+                    state.output_charset,
+                    macro_editor_active,
+                ));
             }
         }
     }
@@ -605,12 +618,57 @@ fn effective_backspaces(
     }
 }
 
+fn should_allow_self_vietnamese(
+    is_self: bool,
+    macro_edit_focused: bool,
+    fg_hwnd: isize,
+    macro_hwnd: isize,
+) -> bool {
+    is_self && macro_edit_focused && macro_hwnd != 0 && fg_hwnd == macro_hwnd
+}
+
+fn effective_output_charset(
+    macro_editor_active: bool,
+    app_charset: Option<i32>,
+    default_cs: i32,
+) -> i32 {
+    if macro_editor_active {
+        0
+    } else {
+        app_charset.unwrap_or(default_cs)
+    }
+}
+
+fn effective_macro_enabled(global_macro_enabled: bool, suppress_macros: bool) -> bool {
+    global_macro_enabled && !suppress_macros
+}
+
+fn process_key_with_macro_suppression(
+    state: &mut crate::EngineState,
+    ascii: u8,
+    suppress_macros: bool,
+) -> phong_3_bao_tap_engine::engine::ProcessResult {
+    state.sync_options();
+    if suppress_macros {
+        state.engine.options.macro_enabled = false;
+    }
+    let result = state.engine.process(ascii as u32);
+    state.engine.options.macro_enabled = state.macro_enabled;
+    result
+}
+
 fn prepare_hook_output(
     result: &phong_3_bao_tap_engine::engine::ProcessResult,
     default_cs: i32,
+    macro_editor_active: bool,
 ) -> (usize, String, Option<Vec<u8>>) {
     let utf8_text = String::from_utf8_lossy(&result.output).to_string();
-    let effective_cs = crate::app_charset::get_current_app_charset().unwrap_or(default_cs);
+    let app_cs = if macro_editor_active {
+        None
+    } else {
+        crate::app_charset::get_current_app_charset()
+    };
+    let effective_cs = effective_output_charset(macro_editor_active, app_cs, default_cs);
     let (text, raw_bytes) = convert_output(&utf8_text, effective_cs);
     let backs = effective_backspaces(
         result.backspaces,
@@ -793,5 +851,41 @@ mod tests {
             effective_backspaces(r2.backspaces, r2.backspaces_bytes, 0, raw_utf.is_some()),
             r2.backspaces
         );
+    }
+
+    #[test]
+    fn test_self_vietnamese_gate_and_macro_editor_suppression() {
+        assert!(!should_allow_self_vietnamese(false, true, 100, 100));
+        assert!(!should_allow_self_vietnamese(true, false, 100, 100));
+        assert!(!should_allow_self_vietnamese(true, true, 0, 0));
+        assert!(!should_allow_self_vietnamese(true, true, 200, 100));
+        assert!(should_allow_self_vietnamese(true, true, 100, 100));
+
+        assert_eq!(effective_output_charset(true, Some(20), 40), 0);
+        assert_eq!(effective_output_charset(false, Some(20), 40), 20);
+        assert_eq!(effective_output_charset(false, None, 40), 40);
+
+        assert!(!effective_macro_enabled(true, true));
+        assert!(effective_macro_enabled(true, false));
+        assert!(!effective_macro_enabled(false, false));
+
+        let mut state = crate::EngineState::new();
+        state.macro_enabled = true;
+        state.sync_options();
+        assert!(state.engine.macro_table.add("bc", "báo cáo"));
+
+        for ch in ['b', 'c', '.'] {
+            let res = process_key_with_macro_suppression(&mut state, ch as u8, true);
+            let out = String::from_utf8_lossy(&res.output);
+            assert!(
+                !out.contains("báo cáo"),
+                "unexpected macro expansion on '{}': {}",
+                ch,
+                out
+            );
+        }
+        assert!(state.macro_enabled);
+        state.sync_options();
+        assert!(state.engine.options.macro_enabled);
     }
 }

@@ -1,7 +1,6 @@
 //! Cửa sổ cấu hình (native Win32) & Cửa sổ quản lý Gõ tắt.
 
 use crate::ui_win32::{self, RectPx, UiFont, VerticalStack};
-use crate::webview::{self, UiEvent};
 use crate::ENGINE;
 use phong_3_bao_tap_engine::app_charset::{CS_NAMES, IM_NAMES, cs_index, cs_value};
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
@@ -541,12 +540,25 @@ fn run_config() {
     ui_win32::run_message_loop(hwnd, true);
 }
 
-// ── Macro management window ──────────────────────────────────────────────────
+// ── Macro management window (native Win32) ──────────────────────────────────
 
 static MACRO_OPEN: AtomicBool = AtomicBool::new(false);
+static MACRO_HWND: AtomicIsize = AtomicIsize::new(0);
+static MACRO_EDIT_FOCUSED: AtomicBool = AtomicBool::new(false);
 static MACRO_DIALOG_BUSY: AtomicBool = AtomicBool::new(false);
 
+pub fn is_macro_edit_focused() -> bool {
+    MACRO_EDIT_FOCUSED.load(Ordering::Acquire)
+}
+
+pub fn macro_window_hwnd() -> isize {
+    MACRO_HWND.load(Ordering::Acquire)
+}
+
 pub fn open_macro_window() {
+    if ui_win32::focus_existing_window(&MACRO_HWND) {
+        return;
+    }
     if MACRO_OPEN.swap(true, Ordering::SeqCst) {
         return;
     }
@@ -555,24 +567,24 @@ pub fn open_macro_window() {
         if let Err(e) = r {
             eprintln!("[macro-gui] panic: {e:?}");
         }
+        MACRO_EDIT_FOCUSED.store(false, Ordering::Release);
+        MACRO_HWND.store(0, Ordering::SeqCst);
         MACRO_OPEN.store(false, Ordering::Relaxed);
     });
 }
 
-#[derive(serde::Serialize)]
-struct MacroRow<'a> {
-    key: &'a str,
-    value: &'a str,
-}
-
-fn encode_macros_json(table: &phong_3_bao_tap_engine::macro_table::MacroTable) -> String {
-    let rows: Vec<MacroRow<'_>> = table
+fn filter_macros(
+    table: &phong_3_bao_tap_engine::macro_table::MacroTable,
+    query: &str,
+) -> Vec<(String, String)> {
+    let q = query.trim().to_lowercase();
+    table
         .iter()
-        .map(|(key, value)| MacroRow { key, value })
-        .collect();
-    serde_json::to_string(&rows)
-        .unwrap_or_else(|_| "[]".to_string())
-        .replace("</", "<\\/")
+        .filter(|(k, v)| {
+            q.is_empty() || k.to_lowercase().contains(&q) || v.to_lowercase().contains(&q)
+        })
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect()
 }
 
 fn apply_macro_add(
@@ -622,26 +634,6 @@ fn format_import_summary(stats: &phong_3_bao_tap_engine::macro_table::EvkeyImpor
     )
 }
 
-fn process_vi_key_for_macro_editor(state: &mut crate::EngineState, ascii: u8) -> (usize, String) {
-    state.sync_options();
-    state.engine.options.macro_enabled = false;
-    let r = state.engine.process(ascii as u32);
-    state.engine.options.macro_enabled = state.macro_enabled;
-    let t = String::from_utf8_lossy(&r.output).to_string();
-    (r.backspaces, t)
-}
-
-fn process_vi_bs_for_macro_editor(
-    r: &phong_3_bao_tap_engine::engine::ProcessResult,
-) -> Option<(usize, String)> {
-    if r.processed && r.backspaces > 1 {
-        let t = String::from_utf8_lossy(&r.output).to_string();
-        Some((r.backspaces.saturating_sub(1), t))
-    } else {
-        None
-    }
-}
-
 fn is_macro_window_alive_with<F: FnOnce(isize) -> bool>(
     macro_open: bool,
     owner_hwnd: isize,
@@ -653,201 +645,751 @@ fn is_macro_window_alive_with<F: FnOnce(isize) -> bool>(
 fn is_macro_window_alive(owner_hwnd: isize) -> bool {
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::WindowsAndMessaging::IsWindow;
-    is_macro_window_alive_with(MACRO_OPEN.load(Ordering::Acquire), owner_hwnd, |h| unsafe {
-        IsWindow(HWND(h as *mut std::ffi::c_void)).as_bool()
+    is_macro_window_alive_with(MACRO_OPEN.load(Ordering::Acquire), owner_hwnd, |h| {
+        // SAFETY: `IsWindow` safely validates whether an arbitrary `HWND` is still alive.
+        unsafe { IsWindow(HWND(h as *mut std::ffi::c_void)).as_bool() }
     })
 }
 
-fn build_macro_html(macros_json: &str) -> String {
-    let safe_json = macros_json.replace("</", "<\\/");
-    let body = format!(
-        r##"
-<div class="container" style="height:100vh;gap:8px">
-  <div style="font-weight:600;font-size:14px">Gõ tắt (Auto-text)</div>
-  <div style="font-size:11px;color:var(--text-dim);line-height:1.4">
-    Chỉ mở rộng khi đang bật chế độ Tiếng Việt (V). Quy tắc viết hoa: bc → báo cáo, Bc → Báo cáo, BC → BÁO CÁO, T2 → Thứ hai.
-  </div>
-  <div style="display:flex;gap:8px;align-items:center">
-    <input id="mk" placeholder="Viết tắt" style="flex:1;padding:4px 8px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text);font-size:12px">
-    <input id="mv" placeholder="Nội dung thay thế" style="flex:2;padding:4px 8px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text);font-size:12px">
-    <button onclick="addMacro()" style="padding:4px 12px;border:1px solid var(--accent);border-radius:4px;background:var(--accent);color:#fff;cursor:pointer;font-size:12px">Thêm</button>
-  </div>
-  <div style="display:flex;gap:8px;align-items:center">
-    <input id="search" placeholder="Tìm kiếm viết tắt hoặc nội dung..." oninput="onSearch()" style="flex:1;padding:4px 8px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text);font-size:12px">
-  </div>
-  <div id="list" style="flex:1;min-height:0;overflow-y:auto;border:1px solid var(--border);border-radius:4px;background:var(--surface);font-size:12px"></div>
-  <div id="pager" style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text-dim)">
-    <button id="prevBtn" onclick="prevPage()" style="padding:2px 8px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text);cursor:pointer;font-size:11px">‹ Trước</button>
-    <span id="pagerInfo">Trang 1/1 (0 mục)</span>
-    <button id="nextBtn" onclick="nextPage()" style="padding:2px 8px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text);cursor:pointer;font-size:11px">Sau ›</button>
-  </div>
-  <div id="status" style="min-height:14px;font-size:11px;line-height:1.35;word-break:break-word"></div>
-  <div style="display:flex;gap:8px;justify-content:space-between">
-    <div style="display:flex;gap:8px">
-      <button onclick="cmd({{cmd:'macro_import'}})" style="padding:4px 12px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text);cursor:pointer;font-size:12px">Nhập EVKey...</button>
-      <button onclick="cmd({{cmd:'macro_export'}})" style="padding:4px 12px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text);cursor:pointer;font-size:12px">Xuất EVKey...</button>
-    </div>
-    <button onclick="cmd({{cmd:'macro_close'}})" style="padding:4px 16px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text);cursor:pointer;font-size:12px">Đóng</button>
-  </div>
-</div>
-<script>
-var macros = {safe_json};
-var PAGE_SIZE = 50;
-var currentPage = 0;
+const MACRO_HINT_TEXT: &str =
+    "Chỉ mở rộng khi bật Tiếng Việt (V). Viết hoa: bc → báo cáo, Bc → Báo cáo, BC → BÁO CÁO, T2 → Thứ hai.";
 
-function esc(s){{ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }}
-function getFiltered(){{
-  var q = (document.getElementById('search').value || '').trim().toLowerCase();
-  if (!q) return macros;
-  return macros.filter(function(m){{
-    return m.key.toLowerCase().indexOf(q) >= 0 || m.value.toLowerCase().indexOf(q) >= 0;
-  }});
-}}
-function render(){{
-  var filtered = getFiltered();
-  var totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  if (currentPage >= totalPages) currentPage = totalPages - 1;
-  if (currentPage < 0) currentPage = 0;
-  var start = currentPage * PAGE_SIZE;
-  var pageItems = filtered.slice(start, start + PAGE_SIZE);
-  var h = '';
-  pageItems.forEach(function(m){{
-    h += '<div style="display:flex;align-items:center;padding:4px 8px;border-bottom:1px solid var(--border)">'
-      + '<span style="width:110px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(m.key) + '</span>'
-      + '<span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(m.value) + '</span>'
-      + '<span data-k="' + esc(m.key) + '" style="cursor:pointer;color:var(--accent);padding:0 6px" onclick="del(this.getAttribute(\'data-k\'))">✕</span>'
-      + '</div>';
-  }});
-  document.getElementById('list').innerHTML = h || '<div style="padding:16px;text-align:center;color:var(--text-dim)">Chưa có mục nào</div>';
-  document.getElementById('pagerInfo').textContent = 'Trang ' + (currentPage + 1) + '/' + totalPages + ' (' + filtered.length + '/' + macros.length + ' mục)';
-  document.getElementById('prevBtn').disabled = currentPage <= 0;
-  document.getElementById('nextBtn').disabled = currentPage >= totalPages - 1;
-}}
-function onSearch(){{ currentPage = 0; render(); }}
-function prevPage(){{ if (currentPage > 0) {{ currentPage--; render(); }} }}
-function nextPage(){{ currentPage++; render(); }}
-function setMacroStatus(msg, isErr){{
-  var el = document.getElementById('status');
-  el.textContent = msg || '';
-  el.title = msg || '';
-  el.style.color = isErr ? '#c42b1c' : '#0f7b0f';
-}}
-function addMacro(){{
-  var k = document.getElementById('mk').value.trim();
-  var v = document.getElementById('mv').value.trim();
-  if (!k || !v) {{
-    setMacroStatus('Vui lòng nhập cả viết tắt và nội dung.', true);
-    return;
-  }}
-  cmd({{cmd:'macro_add', key:k, value:v}});
-}}
-function del(key){{
-  if (!key) return;
-  cmd({{cmd:'macro_del', key:key}});
-}}
-window.__macro_added = function(k, v){{
-  var lower = k.toLowerCase();
-  var idx = macros.findIndex(function(m){{ return m.key.toLowerCase() === lower; }});
-  if (idx >= 0) {{ macros[idx] = {{key:k, value:v}}; }}
-  else {{ macros.push({{key:k, value:v}}); }}
-  document.getElementById('mk').value = '';
-  document.getElementById('mv').value = '';
-  render();
-  setMacroStatus('Đã lưu: ' + k, false);
-}};
-window.__macro_deleted = function(k){{
-  var lower = k.toLowerCase();
-  macros = macros.filter(function(m){{ return m.key.toLowerCase() !== lower; }});
-  render();
-  setMacroStatus('Đã xóa: ' + k, false);
-}};
-window.__macro_replaced = function(list, msg){{
-  macros = list || [];
-  currentPage = 0;
-  document.getElementById('search').value = '';
-  render();
-  setMacroStatus(msg || '', false);
-}};
-window.__macro_status = setMacroStatus;
-render();
-// Vietnamese input via IPC (SendInput không hoạt động trong WebView2)
-window.__p3bt_apply = function(b, t){{
-  var el = document.activeElement;
-  if (!el || el.selectionStart === undefined) return;
-  var p = el.selectionStart, v = el.value;
-  var before = v.substring(0, Math.max(0, p - b)), after = v.substring(p);
-  el.value = before + t + after;
-  el.selectionStart = el.selectionEnd = before.length + t.length;
-  el.dispatchEvent(new Event('input', {{bubbles:true}}));
-}};
-document.addEventListener('keydown', function(e){{
-  if (e.ctrlKey || e.altKey || e.metaKey) return;
-  var el = document.activeElement;
-  if (!el || (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA')) return;
-  if (e.key === 'Backspace') {{ cmd({{cmd:'vi_bs'}}); return; }}
-  if (e.key === 'Enter') {{
-    cmd({{cmd:'vi_reset'}});
-    if (el.id === 'mk' || el.id === 'mv') {{ e.preventDefault(); addMacro(); }}
-    return;
-  }}
-  if (['Tab','Escape','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown','Delete'].indexOf(e.key) >= 0) {{ cmd({{cmd:'vi_reset'}}); return; }}
-  if (e.key === ' ') {{ cmd({{cmd:'vi_space'}}); return; }}
-  if (e.key.length !== 1) return;
-  var c = e.key.charCodeAt(0);
-  if (c < 32 || c > 126) return;
-  e.preventDefault();
-  cmd({{cmd:'vi_key', key:e.key}});
-}});
-</script>
-"##
+#[derive(Debug, Clone, Copy)]
+struct MacroLayout {
+    client_w: i32,
+    client_h: i32,
+    lbl_hint: RectPx,
+    grp_add: RectPx,
+    lbl_key: RectPx,
+    edt_key: RectPx,
+    btn_add: RectPx,
+    lbl_val: RectPx,
+    edt_val: RectPx,
+    grp_list: RectPx,
+    lbl_search: RectPx,
+    edt_search: RectPx,
+    lv_macros: RectPx,
+    lbl_count: RectPx,
+    btn_delete: RectPx,
+    lbl_status: RectPx,
+    btn_import: RectPx,
+    btn_export: RectPx,
+    btn_close: RectPx,
+}
+
+impl MacroLayout {
+    fn compute(dpi: u32) -> Self {
+        let s = |px| ui_win32::scale_px(px, dpi);
+        let client_w = s(420);
+        let margin = s(8);
+        let gap = s(6);
+        let title_pad = s(16);
+        let pad = s(7);
+        let inner_gap = s(5);
+        let lbl_w = s(64);
+        let row_h = s(22);
+
+        let mut stack = VerticalStack::new(client_w, margin, gap);
+        let lbl_hint = stack.add_row(s(28));
+
+        let mut lbl_key = RectPx { x: 0, y: 0, w: 0, h: 0 };
+        let mut edt_key = RectPx { x: 0, y: 0, w: 0, h: 0 };
+        let mut btn_add = RectPx { x: 0, y: 0, w: 0, h: 0 };
+        let mut lbl_val = RectPx { x: 0, y: 0, w: 0, h: 0 };
+        let mut edt_val = RectPx { x: 0, y: 0, w: 0, h: 0 };
+        let grp_add = stack.add_group(title_pad, pad, inner_gap, |inner| {
+            let r1 = inner.add_row(row_h);
+            let rest;
+            (lbl_key, rest) = VerticalStack::split_row(r1, lbl_w, inner_gap);
+            let add_w = s(68);
+            let edt_w = (rest.w - add_w - inner_gap).max(0);
+            (edt_key, btn_add) = VerticalStack::split_row(rest, edt_w, inner_gap);
+
+            let r2 = inner.add_row(row_h);
+            (lbl_val, edt_val) = VerticalStack::split_row(r2, lbl_w, inner_gap);
+        });
+
+        let mut lbl_search = RectPx { x: 0, y: 0, w: 0, h: 0 };
+        let mut edt_search = RectPx { x: 0, y: 0, w: 0, h: 0 };
+        let mut lv_macros = RectPx { x: 0, y: 0, w: 0, h: 0 };
+        let mut lbl_count = RectPx { x: 0, y: 0, w: 0, h: 0 };
+        let mut btn_delete = RectPx { x: 0, y: 0, w: 0, h: 0 };
+        let grp_list = stack.add_group(title_pad, pad, inner_gap, |inner| {
+            let r_search = inner.add_row(row_h);
+            (lbl_search, edt_search) = VerticalStack::split_row(r_search, lbl_w, inner_gap);
+            lv_macros = inner.add_row(s(176));
+            let r_footer = inner.add_row(s(24));
+            let del_w = s(108);
+            let cnt_w = (r_footer.w - del_w - inner_gap).max(0);
+            (lbl_count, btn_delete) = VerticalStack::split_row(r_footer, cnt_w, inner_gap);
+        });
+
+        let lbl_status = stack.add_row(s(16));
+
+        let actions = stack.add_row(s(25));
+        let imp_w = s(104);
+        let exp_w = s(104);
+        let close_w = s(84);
+        let (btn_import, rem) = VerticalStack::split_row(actions, imp_w, gap);
+        let (btn_export, _) = VerticalStack::split_row(rem, exp_w, gap);
+        let btn_close = RectPx {
+            x: actions.x + actions.w - close_w,
+            y: actions.y,
+            w: close_w,
+            h: actions.h,
+        };
+
+        Self {
+            client_w,
+            client_h: stack.total_height(),
+            lbl_hint,
+            grp_add,
+            lbl_key,
+            edt_key,
+            btn_add,
+            lbl_val,
+            edt_val,
+            grp_list,
+            lbl_search,
+            edt_search,
+            lv_macros,
+            lbl_count,
+            btn_delete,
+            lbl_status,
+            btn_import,
+            btn_export,
+            btn_close,
+        }
+    }
+}
+
+const ID_MACRO_EDT_KEY: i32 = 201;
+const ID_MACRO_EDT_VAL: i32 = 202;
+const ID_MACRO_BTN_ADD: i32 = 203;
+const ID_MACRO_EDT_SEARCH: i32 = 204;
+const ID_MACRO_LV: i32 = 205;
+const ID_MACRO_BTN_DEL: i32 = 206;
+const ID_MACRO_BTN_IMPORT: i32 = 207;
+const ID_MACRO_BTN_EXPORT: i32 = 208;
+const ID_MACRO_BTN_CLOSE: i32 = 209;
+
+const WM_MACRO_STATUS: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 1;
+const WM_MACRO_IMPORT_DONE: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 2;
+
+struct MacroWindowState {
+    _font: UiFont,
+    _small_font: UiFont,
+    lbl_hint: windows::Win32::Foundation::HWND,
+    edt_key: windows::Win32::Foundation::HWND,
+    edt_val: windows::Win32::Foundation::HWND,
+    edt_search: windows::Win32::Foundation::HWND,
+    lv_macros: windows::Win32::Foundation::HWND,
+    lbl_count: windows::Win32::Foundation::HWND,
+    lbl_status: windows::Win32::Foundation::HWND,
+    status_is_err: bool,
+    displayed_rows: Vec<(String, String)>,
+}
+
+fn get_control_text(hwnd: windows::Win32::Foundation::HWND) -> String {
+    use windows::Win32::UI::WindowsAndMessaging::{GetWindowTextLengthW, GetWindowTextW};
+    // SAFETY: `hwnd` is a valid child `EDIT` owned by this thread.
+    unsafe {
+        let len = GetWindowTextLengthW(hwnd);
+        if len <= 0 {
+            return String::new();
+        }
+        let mut buf = vec![0u16; (len as usize) + 1];
+        let copied = GetWindowTextW(hwnd, &mut buf);
+        String::from_utf16_lossy(&buf[..copied as usize])
+    }
+}
+
+fn set_control_text(hwnd: windows::Win32::Foundation::HWND, text: &str) {
+    use windows::Win32::UI::WindowsAndMessaging::SetWindowTextW;
+    let wide = ui_win32::to_wide_null(text);
+    // SAFETY: `hwnd` is a valid child control and `wide` is null-terminated UTF-16.
+    unsafe {
+        let _ = SetWindowTextW(hwnd, windows::core::PCWSTR(wide.as_ptr()));
+    }
+}
+
+fn set_macro_status(state: &mut MacroWindowState, msg: &str, is_err: bool) {
+    use windows::Win32::Graphics::Gdi::InvalidateRect;
+    state.status_is_err = is_err;
+    set_control_text(state.lbl_status, msg);
+    // SAFETY: Forces `WM_CTLCOLORSTATIC` redraw so error/success color updates immediately.
+    unsafe {
+        let _ = InvalidateRect(state.lbl_status, None, true);
+    }
+}
+
+fn refresh_macro_list(state: &mut MacroWindowState) {
+    use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::Win32::Graphics::Gdi::InvalidateRect;
+    use windows::Win32::UI::Controls::{
+        LVIF_TEXT, LVITEMW, LVM_DELETEALLITEMS, LVM_INSERTITEMW, LVM_SETITEMTEXTW,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{SendMessageW, WM_SETREDRAW};
+
+    let query = get_control_text(state.edt_search);
+    let (rows, total) = {
+        let g = ENGINE.lock().unwrap_or_else(|e| e.into_inner());
+        match g.as_ref() {
+            Some(s) => (
+                filter_macros(&s.engine.macro_table, &query),
+                s.engine.macro_table.len(),
+            ),
+            None => (Vec::new(), 0),
+        }
+    };
+
+    // SAFETY: Populates the `SysListView32` owned by this thread using valid null-terminated UTF-16 buffers.
+    unsafe {
+        SendMessageW(state.lv_macros, WM_SETREDRAW, WPARAM(0), LPARAM(0));
+        SendMessageW(state.lv_macros, LVM_DELETEALLITEMS, WPARAM(0), LPARAM(0));
+
+        for (idx, (k, v)) in rows.iter().enumerate() {
+            let mut key_w = ui_win32::to_wide_null(k);
+            let mut item = LVITEMW {
+                mask: LVIF_TEXT,
+                iItem: idx as i32,
+                iSubItem: 0,
+                pszText: windows::core::PWSTR(key_w.as_mut_ptr()),
+                ..Default::default()
+            };
+            let inserted = SendMessageW(
+                state.lv_macros,
+                LVM_INSERTITEMW,
+                WPARAM(0),
+                LPARAM(&mut item as *mut LVITEMW as isize),
+            )
+            .0;
+            if inserted >= 0 {
+                let mut val_w = ui_win32::to_wide_null(v);
+                let mut sub = LVITEMW {
+                    mask: LVIF_TEXT,
+                    iItem: inserted as i32,
+                    iSubItem: 1,
+                    pszText: windows::core::PWSTR(val_w.as_mut_ptr()),
+                    ..Default::default()
+                };
+                SendMessageW(
+                    state.lv_macros,
+                    LVM_SETITEMTEXTW,
+                    WPARAM(inserted as usize),
+                    LPARAM(&mut sub as *mut LVITEMW as isize),
+                );
+            }
+        }
+
+        SendMessageW(state.lv_macros, WM_SETREDRAW, WPARAM(1), LPARAM(0));
+        let _ = InvalidateRect(state.lv_macros, None, true);
+    }
+
+    state.displayed_rows = rows;
+    set_control_text(
+        state.lbl_count,
+        &format!("Hiển thị {}/{} mục", state.displayed_rows.len(), total),
     );
-    webview::html(&body, "")
+}
+
+fn selected_macro_index(lv: windows::Win32::Foundation::HWND) -> Option<usize> {
+    use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::Win32::UI::Controls::{LVM_GETNEXTITEM, LVNI_SELECTED};
+    use windows::Win32::UI::WindowsAndMessaging::SendMessageW;
+
+    // SAFETY: Queries selected item index on the `SysListView32` owned by this thread.
+    let idx = unsafe {
+        SendMessageW(
+            lv,
+            LVM_GETNEXTITEM,
+            WPARAM(usize::MAX),
+            LPARAM(LVNI_SELECTED as isize),
+        )
+        .0
+    };
+    if idx >= 0 {
+        Some(idx as usize)
+    } else {
+        None
+    }
+}
+
+fn handle_macro_add_cmd(state: &mut MacroWindowState) {
+    use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
+
+    let key = get_control_text(state.edt_key);
+    let value = get_control_text(state.edt_val);
+    if key.trim().is_empty() || value.trim().is_empty() {
+        set_macro_status(state, "Vui lòng nhập cả viết tắt và nội dung.", true);
+        return;
+    }
+
+    let (stored, prev_entry) = {
+        let mut g = ENGINE.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(s) = g.as_mut() else {
+            set_macro_status(state, "Engine chưa sẵn sàng.", true);
+            return;
+        };
+        let prev = find_macro_entry(&s.engine.macro_table, &key);
+        match apply_macro_add(&mut s.engine.macro_table, &key, &value) {
+            Ok(pair) => {
+                s.engine.reset();
+                (pair, prev)
+            }
+            Err(err) => {
+                drop(g);
+                set_macro_status(state, &err, true);
+                return;
+            }
+        }
+    };
+
+    if let Err(err) = crate::config::save_macros() {
+        if let Ok(mut g) = ENGINE.lock() {
+            if let Some(s) = g.as_mut() {
+                rollback_macro_entry(&mut s.engine.macro_table, prev_entry, Some(&stored.0));
+            }
+        }
+        set_macro_status(state, &err, true);
+        return;
+    }
+
+    set_control_text(state.edt_key, "");
+    set_control_text(state.edt_val, "");
+    refresh_macro_list(state);
+    set_macro_status(state, &format!("Đã lưu: {}", stored.0), false);
+    // SAFETY: Returns focus to `Viết tắt` after saving for rapid entry.
+    unsafe {
+        let _ = SetFocus(state.edt_key);
+    }
+}
+
+fn handle_macro_delete_cmd(state: &mut MacroWindowState) {
+    let Some(sel) = selected_macro_index(state.lv_macros) else {
+        set_macro_status(state, "Vui lòng chọn một mục để xóa.", true);
+        return;
+    };
+    let Some((key, _)) = state.displayed_rows.get(sel).cloned() else {
+        return;
+    };
+
+    let prev_entry = {
+        let mut g = ENGINE.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(s) = g.as_mut() else {
+            set_macro_status(state, "Engine chưa sẵn sàng.", true);
+            return;
+        };
+        let prev = find_macro_entry(&s.engine.macro_table, &key);
+        if !s.engine.macro_table.remove(&key) {
+            return;
+        }
+        prev
+    };
+
+    if let Err(err) = crate::config::save_macros() {
+        if let Ok(mut g) = ENGINE.lock() {
+            if let Some(s) = g.as_mut() {
+                rollback_macro_entry(&mut s.engine.macro_table, prev_entry, None);
+            }
+        }
+        set_macro_status(state, &err, true);
+        return;
+    }
+
+    refresh_macro_list(state);
+    set_macro_status(state, &format!("Đã xóa: {key}"), false);
+}
+
+fn post_macro_message(owner_hwnd: isize, msg_id: u32, text: String, is_err: bool) {
+    use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
+
+    if !is_macro_window_alive(owner_hwnd) {
+        return;
+    }
+    let payload = Box::into_raw(Box::new((text, is_err)));
+    // SAFETY: `owner_hwnd` was checked with `IsWindow`; if `PostMessageW` fails, `payload` is freed immediately.
+    let res = unsafe {
+        PostMessageW(
+            HWND(owner_hwnd as *mut std::ffi::c_void),
+            msg_id,
+            WPARAM(0),
+            LPARAM(payload as isize),
+        )
+    };
+    if res.is_err() {
+        // SAFETY: `PostMessageW` rejected ownership, so reclaim `payload` here to avoid leaking.
+        unsafe {
+            drop(Box::from_raw(payload));
+        }
+    }
+}
+
+fn handle_macro_command(
+    hwnd: windows::Win32::Foundation::HWND,
+    ctrl_id: u16,
+    notify: u16,
+    state: &mut MacroWindowState,
+) {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        DestroyWindow, EN_CHANGE, EN_KILLFOCUS, EN_SETFOCUS, IDCANCEL, IDOK,
+    };
+
+    const BN_CLICKED_CODE: u16 = 0;
+    let id = ctrl_id as i32;
+
+    if matches!(id, ID_MACRO_EDT_KEY | ID_MACRO_EDT_VAL | ID_MACRO_EDT_SEARCH) {
+        if notify == EN_SETFOCUS as u16 {
+            MACRO_EDIT_FOCUSED.store(true, Ordering::Release);
+            return;
+        }
+        if notify == EN_KILLFOCUS as u16 {
+            MACRO_EDIT_FOCUSED.store(false, Ordering::Release);
+            return;
+        }
+        if id == ID_MACRO_EDT_SEARCH && notify == EN_CHANGE as u16 {
+            refresh_macro_list(state);
+            return;
+        }
+    }
+
+    match id {
+        x if (x == IDOK.0 || x == IDCANCEL.0 || x == ID_MACRO_BTN_CLOSE)
+            && notify == BN_CLICKED_CODE =>
+        {
+            if x == IDOK.0 {
+                handle_macro_add_cmd(state);
+            } else {
+                // SAFETY: Closes and destroys the `Gõ tắt` dialog owned by this thread.
+                unsafe {
+                    let _ = DestroyWindow(hwnd);
+                }
+            }
+        }
+        ID_MACRO_BTN_ADD if notify == BN_CLICKED_CODE => handle_macro_add_cmd(state),
+        ID_MACRO_BTN_DEL if notify == BN_CLICKED_CODE => handle_macro_delete_cmd(state),
+        ID_MACRO_BTN_IMPORT if notify == BN_CLICKED_CODE => {
+            handle_macro_import(hwnd.0 as isize);
+        }
+        ID_MACRO_BTN_EXPORT if notify == BN_CLICKED_CODE => {
+            handle_macro_export(hwnd.0 as isize);
+        }
+        _ => {}
+    }
+}
+
+unsafe extern "system" fn macro_wnd_proc(
+    hwnd: windows::Win32::Foundation::HWND,
+    msg: u32,
+    wparam: windows::Win32::Foundation::WPARAM,
+    lparam: windows::Win32::Foundation::LPARAM,
+) -> windows::Win32::Foundation::LRESULT {
+    use windows::Win32::Foundation::{COLORREF, HWND, LRESULT};
+    use windows::Win32::Graphics::Gdi::{
+        COLOR_BTNFACE, COLOR_GRAYTEXT, GetSysColor, GetSysColorBrush, HDC, SetBkMode,
+        SetTextColor, TRANSPARENT,
+    };
+    use windows::Win32::UI::Controls::{NMHDR, NM_DBLCLK};
+    use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        DefWindowProcW, DestroyWindow, PostQuitMessage, WM_CLOSE, WM_COMMAND, WM_CTLCOLORSTATIC,
+        WM_DESTROY, WM_NCDESTROY, WM_NOTIFY,
+    };
+
+    match msg {
+        WM_COMMAND => {
+            let ctrl_id = (wparam.0 & 0xFFFF) as u16;
+            let notify = ((wparam.0 >> 16) & 0xFFFF) as u16;
+            if let Some(state) = ui_win32::borrow_user_data::<MacroWindowState>(hwnd) {
+                handle_macro_command(hwnd, ctrl_id, notify, state);
+            }
+            LRESULT(0)
+        }
+        WM_NOTIFY => {
+            let hdr = &*(lparam.0 as *const NMHDR);
+            if hdr.idFrom == ID_MACRO_LV as usize && hdr.code == NM_DBLCLK {
+                if let Some(state) = ui_win32::borrow_user_data::<MacroWindowState>(hwnd) {
+                    if let Some(sel) = selected_macro_index(state.lv_macros) {
+                        if let Some((k, v)) = state.displayed_rows.get(sel).cloned() {
+                            set_control_text(state.edt_key, &k);
+                            set_control_text(state.edt_val, &v);
+                            let _ = SetFocus(state.edt_val);
+                        }
+                    }
+                }
+            }
+            LRESULT(0)
+        }
+        WM_MACRO_STATUS => {
+            if lparam.0 != 0 {
+                let payload = Box::from_raw(lparam.0 as *mut (String, bool));
+                if let Some(state) = ui_win32::borrow_user_data::<MacroWindowState>(hwnd) {
+                    set_macro_status(state, &payload.0, payload.1);
+                }
+            }
+            LRESULT(0)
+        }
+        WM_MACRO_IMPORT_DONE => {
+            if lparam.0 != 0 {
+                let payload = Box::from_raw(lparam.0 as *mut (String, bool));
+                if let Some(state) = ui_win32::borrow_user_data::<MacroWindowState>(hwnd) {
+                    set_control_text(state.edt_search, "");
+                    refresh_macro_list(state);
+                    set_macro_status(state, &payload.0, payload.1);
+                }
+            }
+            LRESULT(0)
+        }
+        WM_CTLCOLORSTATIC => {
+            if let Some(state) = ui_win32::borrow_user_data::<MacroWindowState>(hwnd) {
+                let target = HWND(lparam.0 as *mut std::ffi::c_void);
+                let hdc = HDC(wparam.0 as *mut std::ffi::c_void);
+                if target == state.lbl_hint || target == state.lbl_count {
+                    SetBkMode(hdc, TRANSPARENT);
+                    SetTextColor(hdc, COLORREF(GetSysColor(COLOR_GRAYTEXT)));
+                    return LRESULT(GetSysColorBrush(COLOR_BTNFACE).0 as isize);
+                }
+                if target == state.lbl_status {
+                    SetBkMode(hdc, TRANSPARENT);
+                    let color = if state.status_is_err {
+                        COLORREF(0x001C_2BC4)
+                    } else {
+                        COLORREF(0x000F_7B0F)
+                    };
+                    SetTextColor(hdc, color);
+                    return LRESULT(GetSysColorBrush(COLOR_BTNFACE).0 as isize);
+                }
+            }
+            DefWindowProcW(hwnd, msg, wparam, lparam)
+        }
+        WM_CLOSE => {
+            let _ = DestroyWindow(hwnd);
+            LRESULT(0)
+        }
+        WM_DESTROY => {
+            MACRO_EDIT_FOCUSED.store(false, Ordering::Release);
+            PostQuitMessage(0);
+            LRESULT(0)
+        }
+        WM_NCDESTROY => {
+            MACRO_EDIT_FOCUSED.store(false, Ordering::Release);
+            MACRO_HWND.store(0, Ordering::SeqCst);
+            let _ = ui_win32::take_user_data::<MacroWindowState>(hwnd);
+            DefWindowProcW(hwnd, msg, wparam, lparam)
+        }
+        _ => DefWindowProcW(hwnd, msg, wparam, lparam),
+    }
 }
 
 fn run_macro_window() {
-    let macros_json = {
-        let g = ENGINE.lock().unwrap_or_else(|e| e.into_inner());
-        match g.as_ref() {
-            Some(s) => encode_macros_json(&s.engine.macro_table),
-            None => "[]".to_string(),
-        }
+    use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+    use windows::Win32::UI::Controls::{
+        LVCFMT_LEFT, LVCF_FMT, LVCF_TEXT, LVCF_WIDTH, LVCOLUMNW, LVM_INSERTCOLUMNW,
+        LVM_SETEXTENDEDLISTVIEWSTYLE, LVS_EX_FULLROWSELECT, LVS_EX_GRIDLINES, LVS_REPORT,
+        LVS_SHOWSELALWAYS, LVS_SINGLESEL, WC_LISTVIEWW,
     };
-    let html = build_macro_html(&macros_json);
-    webview::run_webview_with_hwnd("Gõ tắt — Phong 3 Bão Táp", 540.0, 480.0, &html, handle_macro_ipc);
-}
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus, VK_RETURN};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        BS_GROUPBOX, BS_PUSHBUTTON, CreateWindowExW, DispatchMessageW, ES_AUTOHSCROLL,
+        GetMessageW, IsDialogMessageW, MSG, PostMessageW, SW_SHOW, SendMessageW,
+        SetForegroundWindow, ShowWindow, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE,
+        WS_BORDER, WS_CAPTION, WS_CHILD, WS_EX_CLIENTEDGE, WS_EX_CONTROLPARENT, WS_MINIMIZEBOX,
+        WS_SYSMENU, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL, WM_COMMAND, WM_KEYDOWN,
+    };
+    use windows::core::{PCWSTR, PWSTR, w};
 
-fn eval_status(proxy: &tao::event_loop::EventLoopProxy<UiEvent>, msg: &str, is_err: bool) {
-    let msg_json = serde_json::to_string(msg).unwrap_or_else(|_| "\"\"".to_string());
-    let _ = proxy.send_event(UiEvent::Eval(format!(
-        "window.__macro_status({msg_json}, {is_err})"
-    )));
-}
+    const SS_CENTERIMAGE: u32 = 0x0200;
 
-fn eval_macro_status(
-    proxy: &tao::event_loop::EventLoopProxy<UiEvent>,
-    owner_hwnd: isize,
-    msg: &str,
-    is_err: bool,
-) {
-    if is_macro_window_alive(owner_hwnd) {
-        eval_status(proxy, msg, is_err);
+    let _com = ui_win32::init_com_apartment();
+    ui_win32::init_common_controls();
+
+    let hinstance = ui_win32::module_hinstance();
+    let class_name = w!("Phong3BaoTapMacroWin32");
+    ui_win32::register_window_class(class_name, Some(macro_wnd_proc), hinstance);
+
+    let dpi = ui_win32::system_dpi();
+    let font = UiFont::segoe_ui(dpi, 9, false);
+    let small_font = UiFont::segoe_ui(dpi, 8, false);
+    let layout = MacroLayout::compute(dpi);
+
+    let style = WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
+    let ex_style = WINDOW_EX_STYLE(WS_EX_CONTROLPARENT.0);
+    let bounds = ui_win32::centered_window_rect(layout.client_w, layout.client_h, style, ex_style);
+
+    let title = ui_win32::to_wide_null("Gõ tắt — Phong 3 Bão Táp");
+    // SAFETY: `class_name` is registered above and `title` is null-terminated UTF-16.
+    let hwnd = unsafe {
+        CreateWindowExW(
+            ex_style,
+            class_name,
+            PCWSTR(title.as_ptr()),
+            style,
+            bounds.x,
+            bounds.y,
+            bounds.w,
+            bounds.h,
+            None,
+            None,
+            hinstance,
+            None,
+        )
+        .unwrap_or_default()
+    };
+    if hwnd.is_invalid() {
+        return;
     }
-}
 
-fn to_wide_null(s: &str) -> Vec<u16> {
-    s.encode_utf16().chain(std::iter::once(0)).collect()
-}
+    MACRO_HWND.store(hwnd.0 as isize, Ordering::SeqCst);
 
-fn to_wide_double_null(pairs: &[(&str, &str)]) -> Vec<u16> {
-    let mut buf = Vec::new();
-    for (label, pattern) in pairs {
-        buf.extend(label.encode_utf16());
-        buf.push(0);
-        buf.extend(pattern.encode_utf16());
-        buf.push(0);
+    let child_base = WS_CHILD | WS_VISIBLE;
+    let grp_style = child_base | WINDOW_STYLE(BS_GROUPBOX as u32);
+    let btn_style = child_base | WS_TABSTOP | WINDOW_STYLE(BS_PUSHBUTTON as u32);
+    let edt_style = child_base | WS_TABSTOP | WINDOW_STYLE(ES_AUTOHSCROLL as u32);
+    let edt_ex = WINDOW_EX_STYLE(WS_EX_CLIENTEDGE.0);
+    let lbl_mid = child_base | WINDOW_STYLE(SS_CENTERIMAGE);
+    let lv_style = child_base
+        | WS_TABSTOP
+        | WS_BORDER
+        | WS_VSCROLL
+        | WINDOW_STYLE(LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS);
+
+    let btn_class = w!("BUTTON");
+    let static_class = w!("STATIC");
+    let edit_class = w!("EDIT");
+
+    let lbl_hint = ui_win32::create_child(
+        hwnd,
+        static_class,
+        MACRO_HINT_TEXT,
+        child_base,
+        WINDOW_EX_STYLE::default(),
+        layout.lbl_hint,
+        0,
+        &small_font,
+        hinstance,
+    );
+
+    ui_win32::create_child(
+        hwnd,
+        btn_class,
+        "Thêm / cập nhật mục gõ tắt",
+        grp_style,
+        WINDOW_EX_STYLE::default(),
+        layout.grp_add,
+        0,
+        &font,
+        hinstance,
+    );
+    ui_win32::create_child(hwnd, static_class, "Viết tắt:", lbl_mid, WINDOW_EX_STYLE::default(), layout.lbl_key, 0, &font, hinstance);
+    let edt_key = ui_win32::create_child(hwnd, edit_class, "", edt_style, edt_ex, layout.edt_key, ID_MACRO_EDT_KEY, &font, hinstance);
+    ui_win32::create_child(hwnd, btn_class, "Thêm", btn_style, WINDOW_EX_STYLE::default(), layout.btn_add, ID_MACRO_BTN_ADD, &font, hinstance);
+    ui_win32::create_child(hwnd, static_class, "Thay thế:", lbl_mid, WINDOW_EX_STYLE::default(), layout.lbl_val, 0, &font, hinstance);
+    let edt_val = ui_win32::create_child(hwnd, edit_class, "", edt_style, edt_ex, layout.edt_val, ID_MACRO_EDT_VAL, &font, hinstance);
+
+    ui_win32::create_child(
+        hwnd,
+        btn_class,
+        "Danh sách gõ tắt",
+        grp_style,
+        WINDOW_EX_STYLE::default(),
+        layout.grp_list,
+        0,
+        &font,
+        hinstance,
+    );
+    ui_win32::create_child(hwnd, static_class, "Tìm kiếm:", lbl_mid, WINDOW_EX_STYLE::default(), layout.lbl_search, 0, &font, hinstance);
+    let edt_search = ui_win32::create_child(hwnd, edit_class, "", edt_style, edt_ex, layout.edt_search, ID_MACRO_EDT_SEARCH, &font, hinstance);
+    let lv_macros = ui_win32::create_child(
+        hwnd,
+        WC_LISTVIEWW,
+        "",
+        lv_style,
+        WINDOW_EX_STYLE::default(),
+        layout.lv_macros,
+        ID_MACRO_LV,
+        &font,
+        hinstance,
+    );
+
+    let col0_w = ui_win32::scale_px(110, dpi);
+    let col1_w = (layout.lv_macros.w - col0_w - ui_win32::scale_px(22, dpi)).max(ui_win32::scale_px(120, dpi));
+    let mut col0_txt = ui_win32::to_wide_null("Viết tắt");
+    let mut col1_txt = ui_win32::to_wide_null("Nội dung thay thế");
+    // SAFETY: Configures extended styles and 2 report columns on `lv_macros` with valid null-terminated UTF-16 headers.
+    unsafe {
+        let ex_lv = (LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES) as isize;
+        SendMessageW(lv_macros, LVM_SETEXTENDEDLISTVIEWSTYLE, WPARAM(ex_lv as usize), LPARAM(ex_lv));
+
+        let mut c0 = LVCOLUMNW {
+            mask: LVCF_FMT | LVCF_WIDTH | LVCF_TEXT,
+            fmt: LVCFMT_LEFT,
+            cx: col0_w,
+            pszText: PWSTR(col0_txt.as_mut_ptr()),
+            ..Default::default()
+        };
+        SendMessageW(lv_macros, LVM_INSERTCOLUMNW, WPARAM(0), LPARAM(&mut c0 as *mut LVCOLUMNW as isize));
+
+        let mut c1 = LVCOLUMNW {
+            mask: LVCF_FMT | LVCF_WIDTH | LVCF_TEXT,
+            fmt: LVCFMT_LEFT,
+            cx: col1_w,
+            pszText: PWSTR(col1_txt.as_mut_ptr()),
+            ..Default::default()
+        };
+        SendMessageW(lv_macros, LVM_INSERTCOLUMNW, WPARAM(1), LPARAM(&mut c1 as *mut LVCOLUMNW as isize));
     }
-    buf.push(0);
-    buf
+
+    let lbl_count = ui_win32::create_child(hwnd, static_class, "", lbl_mid, WINDOW_EX_STYLE::default(), layout.lbl_count, 0, &small_font, hinstance);
+    ui_win32::create_child(hwnd, btn_class, "Xóa mục chọn", btn_style, WINDOW_EX_STYLE::default(), layout.btn_delete, ID_MACRO_BTN_DEL, &font, hinstance);
+
+    let lbl_status = ui_win32::create_child(hwnd, static_class, "", lbl_mid, WINDOW_EX_STYLE::default(), layout.lbl_status, 0, &small_font, hinstance);
+
+    ui_win32::create_child(hwnd, btn_class, "Nhập EVKey...", btn_style, WINDOW_EX_STYLE::default(), layout.btn_import, ID_MACRO_BTN_IMPORT, &font, hinstance);
+    ui_win32::create_child(hwnd, btn_class, "Xuất EVKey...", btn_style, WINDOW_EX_STYLE::default(), layout.btn_export, ID_MACRO_BTN_EXPORT, &font, hinstance);
+    ui_win32::create_child(hwnd, btn_class, "Đóng", btn_style, WINDOW_EX_STYLE::default(), layout.btn_close, ID_MACRO_BTN_CLOSE, &font, hinstance);
+
+    let mut state = Box::new(MacroWindowState {
+        _font: font,
+        _small_font: small_font,
+        lbl_hint,
+        edt_key,
+        edt_val,
+        edt_search,
+        lv_macros,
+        lbl_count,
+        lbl_status,
+        status_is_err: false,
+        displayed_rows: Vec::new(),
+    });
+    refresh_macro_list(&mut state);
+    ui_win32::set_user_data(hwnd, state);
+
+    // SAFETY: Displays, focuses, and pumps messages for the `Gõ tắt` dialog, routing `Enter` on input `EDIT`s to `Thêm`.
+    unsafe {
+        let _ = ShowWindow(hwnd, SW_SHOW);
+        let _ = SetForegroundWindow(hwnd);
+        let _ = SetFocus(edt_key);
+
+        let mut msg = MSG::default();
+        while GetMessageW(&mut msg, HWND::default(), 0, 0).as_bool() {
+            if msg.message == WM_KEYDOWN && msg.wParam.0 as u16 == VK_RETURN.0 {
+                let focused = GetFocus();
+                if focused == edt_key || focused == edt_val {
+                    let _ = PostMessageW(hwnd, WM_COMMAND, WPARAM(ID_MACRO_BTN_ADD as usize), LPARAM(0));
+                    continue;
+                }
+                if focused == edt_search {
+                    continue;
+                }
+            }
+            if IsDialogMessageW(hwnd, &msg).as_bool() {
+                continue;
+            }
+            let _ = TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+    }
 }
 
 struct BusyGuard;
@@ -866,13 +1408,16 @@ fn pick_evkey_open_file(owner_hwnd: isize) -> Option<std::path::PathBuf> {
         OFN_PATHMUSTEXIST, OPENFILENAMEW,
     };
 
-    let filter = to_wide_double_null(&[
-        ("Tệp EVKey / Văn bản (*.txt)", "*.txt"),
-        ("Tất cả tệp (*.*)", "*.*"),
+    let filter = ui_win32::to_wide_double_null(&[
+        "Tệp EVKey / Văn bản (*.txt)",
+        "*.txt",
+        "Tất cả tệp (*.*)",
+        "*.*",
     ]);
-    let title = to_wide_null("Chọn tệp gõ tắt EVKey để nhập");
+    let title = ui_win32::to_wide_null("Chọn tệp gõ tắt EVKey để nhập");
     let mut file_buf = vec![0u16; 4096];
 
+    // SAFETY: `OPENFILENAMEW` is zero-initialized with `lStructSize` set and null-terminated UTF-16 buffers.
     let mut ofn: OPENFILENAMEW = unsafe { std::mem::zeroed() };
     ofn.lStructSize = std::mem::size_of::<OPENFILENAMEW>() as u32;
     ofn.hwndOwner = HWND(owner_hwnd as *mut std::ffi::c_void);
@@ -883,6 +1428,7 @@ fn pick_evkey_open_file(owner_hwnd: isize) -> Option<std::path::PathBuf> {
     ofn.lpstrTitle = windows::core::PCWSTR(title.as_ptr());
     ofn.Flags = OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_HIDEREADONLY | OFN_NOCHANGEDIR;
 
+    // SAFETY: Runs modal `GetOpenFileNameW` on a COM STA thread with `OFN_NOCHANGEDIR`.
     let ok = unsafe { GetOpenFileNameW(&mut ofn).as_bool() };
     if !ok {
         return None;
@@ -900,17 +1446,20 @@ fn pick_evkey_save_file(owner_hwnd: isize) -> Option<std::path::PathBuf> {
         OPENFILENAMEW,
     };
 
-    let filter = to_wide_double_null(&[
-        ("Tệp EVKey / Văn bản (*.txt)", "*.txt"),
-        ("Tất cả tệp (*.*)", "*.*"),
+    let filter = ui_win32::to_wide_double_null(&[
+        "Tệp EVKey / Văn bản (*.txt)",
+        "*.txt",
+        "Tất cả tệp (*.*)",
+        "*.*",
     ]);
-    let title = to_wide_null("Xuất bảng gõ tắt EVKey");
-    let def_ext = to_wide_null("txt");
+    let title = ui_win32::to_wide_null("Xuất bảng gõ tắt EVKey");
+    let def_ext = ui_win32::to_wide_null("txt");
     let mut file_buf = vec![0u16; 4096];
     for (i, u) in "macros.txt".encode_utf16().enumerate() {
         file_buf[i] = u;
     }
 
+    // SAFETY: `OPENFILENAMEW` is zero-initialized with `lStructSize` set and null-terminated UTF-16 buffers.
     let mut ofn: OPENFILENAMEW = unsafe { std::mem::zeroed() };
     ofn.lStructSize = std::mem::size_of::<OPENFILENAMEW>() as u32;
     ofn.hwndOwner = HWND(owner_hwnd as *mut std::ffi::c_void);
@@ -922,6 +1471,7 @@ fn pick_evkey_save_file(owner_hwnd: isize) -> Option<std::path::PathBuf> {
     ofn.lpstrDefExt = windows::core::PCWSTR(def_ext.as_ptr());
     ofn.Flags = OFN_EXPLORER | OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
 
+    // SAFETY: Runs modal `GetSaveFileNameW` on a COM STA thread with `OFN_NOCHANGEDIR`.
     let ok = unsafe { GetSaveFileNameW(&mut ofn).as_bool() };
     if !ok {
         return None;
@@ -939,8 +1489,9 @@ fn confirm_replace_macros(owner_hwnd: isize, existing_count: usize, incoming_cou
     let msg = format!(
         "Thay thế toàn bộ {existing_count} mục gõ tắt hiện có bằng {incoming_count} mục từ tệp đã chọn?\n\n(Nếu tồn tại, macros.txt hiện tại sẽ được sao lưu thành macros.txt.bak.)"
     );
-    let msg_w = to_wide_null(&msg);
-    let cap_w = to_wide_null("Xác nhận nhập EVKey — Phong 3 Bão Táp");
+    let msg_w = ui_win32::to_wide_null(&msg);
+    let cap_w = ui_win32::to_wide_null("Xác nhận nhập EVKey — Phong 3 Bão Táp");
+    // SAFETY: Displays modal confirmation `MessageBoxW` owned by `owner_hwnd`.
     let res = unsafe {
         MessageBoxW(
             HWND(owner_hwnd as *mut std::ffi::c_void),
@@ -952,13 +1503,13 @@ fn confirm_replace_macros(owner_hwnd: isize, existing_count: usize, incoming_cou
     res == IDYES
 }
 
-fn handle_macro_import(proxy: tao::event_loop::EventLoopProxy<UiEvent>, owner_hwnd: isize) {
+fn handle_macro_import(owner_hwnd: isize) {
     if MACRO_DIALOG_BUSY.swap(true, Ordering::SeqCst) {
         return;
     }
     std::thread::spawn(move || {
         let _busy = BusyGuard;
-        let _com = webview::init_com_apartment();
+        let _com = ui_win32::init_com_apartment();
 
         let Some(path) = pick_evkey_open_file(owner_hwnd) else {
             return;
@@ -970,7 +1521,7 @@ fn handle_macro_import(proxy: tao::event_loop::EventLoopProxy<UiEvent>, owner_hw
         let bytes = match std::fs::read(&path) {
             Ok(b) => b,
             Err(e) => {
-                eval_macro_status(&proxy, owner_hwnd, &format!("Không thể đọc tệp: {e}"), true);
+                post_macro_message(owner_hwnd, WM_MACRO_STATUS, format!("Không thể đọc tệp: {e}"), true);
                 return;
             }
         };
@@ -978,7 +1529,7 @@ fn handle_macro_import(proxy: tao::event_loop::EventLoopProxy<UiEvent>, owner_hw
         let (new_table, stats) = match prepare_evkey_import(&bytes) {
             Ok(res) => res,
             Err(err) => {
-                eval_macro_status(&proxy, owner_hwnd, &err, true);
+                post_macro_message(owner_hwnd, WM_MACRO_STATUS, err, true);
                 return;
             }
         };
@@ -992,7 +1543,7 @@ fn handle_macro_import(proxy: tao::event_loop::EventLoopProxy<UiEvent>, owner_hw
             g.as_ref().map(|s| s.engine.macro_table.len()).unwrap_or(0)
         };
         if existing_count > 0 && !confirm_replace_macros(owner_hwnd, existing_count, stats.imported) {
-            eval_macro_status(&proxy, owner_hwnd, "Đã hủy nhập bảng gõ tắt.", false);
+            post_macro_message(owner_hwnd, WM_MACRO_STATUS, "Đã hủy nhập bảng gõ tắt.".to_string(), false);
             return;
         }
         if !is_macro_window_alive(owner_hwnd) {
@@ -1000,25 +1551,23 @@ fn handle_macro_import(proxy: tao::event_loop::EventLoopProxy<UiEvent>, owner_hw
         }
 
         if let Err(err) = crate::config::backup_macros_if_exists() {
-            eval_macro_status(&proxy, owner_hwnd, &err, true);
+            post_macro_message(owner_hwnd, WM_MACRO_STATUS, err, true);
             return;
         }
 
-        let (prev_table, macros_json) = {
+        let prev_table = {
             let mut g = match ENGINE.lock() {
                 Ok(g) => g,
                 Err(_) => {
-                    eval_macro_status(&proxy, owner_hwnd, "Không thể khóa trạng thái engine.", true);
+                    post_macro_message(owner_hwnd, WM_MACRO_STATUS, "Không thể khóa trạng thái engine.".to_string(), true);
                     return;
                 }
             };
             let Some(s) = g.as_mut() else {
-                eval_macro_status(&proxy, owner_hwnd, "Engine chưa sẵn sàng.", true);
+                post_macro_message(owner_hwnd, WM_MACRO_STATUS, "Engine chưa sẵn sàng.".to_string(), true);
                 return;
             };
-            let prev = std::mem::replace(&mut s.engine.macro_table, new_table);
-            let json = encode_macros_json(&s.engine.macro_table);
-            (prev, json)
+            std::mem::replace(&mut s.engine.macro_table, new_table)
         };
 
         if let Err(err) = crate::config::save_macros() {
@@ -1027,27 +1576,22 @@ fn handle_macro_import(proxy: tao::event_loop::EventLoopProxy<UiEvent>, owner_hw
                     s.engine.macro_table = prev_table;
                 }
             }
-            eval_macro_status(&proxy, owner_hwnd, &err, true);
+            post_macro_message(owner_hwnd, WM_MACRO_STATUS, err, true);
             return;
         }
 
-        if is_macro_window_alive(owner_hwnd) {
-            let summary = format!("Nhập thành công — {}", format_import_summary(&stats));
-            let summary_json = serde_json::to_string(&summary).unwrap_or_else(|_| "\"\"".to_string());
-            let _ = proxy.send_event(UiEvent::Eval(format!(
-                "window.__macro_replaced({macros_json}, {summary_json})"
-            )));
-        }
+        let summary = format!("Nhập thành công — {}", format_import_summary(&stats));
+        post_macro_message(owner_hwnd, WM_MACRO_IMPORT_DONE, summary, false);
     });
 }
 
-fn handle_macro_export(proxy: tao::event_loop::EventLoopProxy<UiEvent>, owner_hwnd: isize) {
+fn handle_macro_export(owner_hwnd: isize) {
     if MACRO_DIALOG_BUSY.swap(true, Ordering::SeqCst) {
         return;
     }
     std::thread::spawn(move || {
         let _busy = BusyGuard;
-        let _com = webview::init_com_apartment();
+        let _com = ui_win32::init_com_apartment();
 
         let Some(path) = pick_evkey_save_file(owner_hwnd) else {
             return;
@@ -1061,20 +1605,25 @@ fn handle_macro_export(proxy: tao::event_loop::EventLoopProxy<UiEvent>, owner_hw
                     s.engine.macro_table.len(),
                 ),
                 None => {
-                    eval_macro_status(&proxy, owner_hwnd, "Engine chưa sẵn sàng.", true);
+                    post_macro_message(owner_hwnd, WM_MACRO_STATUS, "Engine chưa sẵn sàng.".to_string(), true);
                     return;
                 }
             }
         };
 
         match std::fs::write(&path, evkey_text.as_bytes()) {
-            Ok(()) => eval_macro_status(
-                &proxy,
+            Ok(()) => post_macro_message(
                 owner_hwnd,
-                &format!("Đã xuất {count} mục gõ tắt ra tệp."),
+                WM_MACRO_STATUS,
+                format!("Đã xuất {count} mục gõ tắt ra tệp."),
                 false,
             ),
-            Err(e) => eval_macro_status(&proxy, owner_hwnd, &format!("Lỗi khi lưu tệp xuất: {e}"), true),
+            Err(e) => post_macro_message(
+                owner_hwnd,
+                WM_MACRO_STATUS,
+                format!("Lỗi khi lưu tệp xuất: {e}"),
+                true,
+            ),
         }
     });
 }
@@ -1102,172 +1651,10 @@ fn rollback_macro_entry(
     }
 }
 
-fn handle_macro_ipc(
-    body: &str,
-    proxy: tao::event_loop::EventLoopProxy<UiEvent>,
-    owner_hwnd: isize,
-) {
-    let msg: serde_json::Value = match serde_json::from_str(body) {
-        Ok(v) => v,
-        Err(_) => return,
-    };
-    let cmd = msg["cmd"].as_str().unwrap_or("");
-    match cmd {
-        "macro_add" => {
-            let key = msg["key"].as_str().unwrap_or("");
-            let value = msg["value"].as_str().unwrap_or("");
-            let (stored, prev_entry) = {
-                let mut g = ENGINE.lock().unwrap_or_else(|e| e.into_inner());
-                let Some(s) = g.as_mut() else {
-                    eval_status(&proxy, "Engine chưa sẵn sàng.", true);
-                    return;
-                };
-                let prev = find_macro_entry(&s.engine.macro_table, key);
-                match apply_macro_add(&mut s.engine.macro_table, key, value) {
-                    Ok(pair) => (pair, prev),
-                    Err(err) => {
-                        drop(g);
-                        eval_status(&proxy, &err, true);
-                        return;
-                    }
-                }
-            };
-
-            if let Err(err) = crate::config::save_macros() {
-                if let Ok(mut g) = ENGINE.lock() {
-                    if let Some(s) = g.as_mut() {
-                        rollback_macro_entry(&mut s.engine.macro_table, prev_entry, Some(&stored.0));
-                    }
-                }
-                eval_status(&proxy, &err, true);
-                return;
-            }
-
-            let k_json = serde_json::to_string(&stored.0).unwrap_or_default();
-            let v_json = serde_json::to_string(&stored.1).unwrap_or_default();
-            let _ = proxy.send_event(UiEvent::Eval(format!(
-                "window.__macro_added({k_json},{v_json})"
-            )));
-        }
-        "macro_del" => {
-            let key = msg["key"].as_str().unwrap_or("");
-            if key.trim().is_empty() {
-                return;
-            }
-            let prev_entry = {
-                let mut g = ENGINE.lock().unwrap_or_else(|e| e.into_inner());
-                let Some(s) = g.as_mut() else {
-                    return;
-                };
-                let prev = find_macro_entry(&s.engine.macro_table, key);
-                if !s.engine.macro_table.remove(key) {
-                    return;
-                }
-                prev
-            };
-
-            if let Err(err) = crate::config::save_macros() {
-                if let Ok(mut g) = ENGINE.lock() {
-                    if let Some(s) = g.as_mut() {
-                        rollback_macro_entry(&mut s.engine.macro_table, prev_entry, None);
-                    }
-                }
-                eval_status(&proxy, &err, true);
-                return;
-            }
-
-            let k_json = serde_json::to_string(key).unwrap_or_default();
-            let _ = proxy.send_event(UiEvent::Eval(format!("window.__macro_deleted({k_json})")));
-        }
-        "macro_import" => handle_macro_import(proxy, owner_hwnd),
-        "macro_export" => handle_macro_export(proxy, owner_hwnd),
-        "macro_close" => {
-            let _ = proxy.send_event(UiEvent::Close);
-        }
-        // Vietnamese input via IPC — xử lý phím trong WebView2 input fields (tắt mở rộng macro)
-        "vi_key" => {
-            let key = msg["key"].as_str().unwrap_or("");
-            if key.len() != 1 {
-                return;
-            }
-            let ascii = key.as_bytes()[0];
-            let (backs, text) = if let Ok(mut g) = ENGINE.lock() {
-                if let Some(s) = g.as_mut() {
-                    process_vi_key_for_macro_editor(s, ascii)
-                } else {
-                    (0, String::new())
-                }
-            } else {
-                (0, String::new())
-            };
-            let out = if text.is_empty() {
-                key.to_string()
-            } else {
-                text
-            };
-            let js = format!(
-                "window.__p3bt_apply({},{})",
-                backs,
-                serde_json::to_string(&out).unwrap_or_default()
-            );
-            let _ = proxy.send_event(UiEvent::Eval(js));
-        }
-        "vi_bs" => {
-            if let Ok(mut g) = ENGINE.lock() {
-                if let Some(s) = g.as_mut() {
-                    let r = s.engine.process_backspace();
-                    if let Some((backs, text)) = process_vi_bs_for_macro_editor(&r) {
-                        let js = format!(
-                            "window.__p3bt_apply({},{})",
-                            backs,
-                            serde_json::to_string(&text).unwrap_or_default()
-                        );
-                        let _ = proxy.send_event(UiEvent::Eval(js));
-                    }
-                }
-            }
-        }
-        "vi_space" => {
-            if let Ok(mut g) = ENGINE.lock() {
-                if let Some(s) = g.as_mut() {
-                    s.engine.soft_reset();
-                }
-            }
-        }
-        "vi_reset" => {
-            if let Ok(mut g) = ENGINE.lock() {
-                if let Some(s) = g.as_mut() {
-                    s.engine.reset();
-                }
-            }
-        }
-        _ => {}
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use phong_3_bao_tap_engine::macro_table::MacroTable;
-
-    #[test]
-    fn test_macro_html_has_search_pagination_hints_and_import_export() {
-        let html = build_macro_html("[]");
-        assert!(html.contains("height:100vh"));
-        assert!(html.contains("min-height:0"));
-        assert!(html.contains("var(--surface)"));
-        assert!(!html.contains("--bg-card"));
-        assert!(!html.contains("max-width:260px"));
-        assert!(html.contains("id=\"search\""));
-        assert!(html.contains("id=\"pager\""));
-        assert!(html.contains("50"));
-        assert!(html.contains("macro_add"));
-        assert!(html.contains("macro_del"));
-        assert!(html.contains("macro_import"));
-        assert!(html.contains("macro_export"));
-        assert!(html.contains("Tiếng Việt"));
-        assert!(html.contains("T2"));
-    }
 
     #[test]
     fn test_macro_unicode_lookup_and_rollback() {
@@ -1281,24 +1668,6 @@ mod tests {
 
         rollback_macro_entry(&mut table, prev, Some(&added_k));
         assert_eq!(table.lookup("đc"), Some("địa chỉ"));
-    }
-
-    #[test]
-    fn test_macro_ipc_vi_key_forces_macro_disabled_during_typing() {
-        let mut state = crate::EngineState::new();
-        state.macro_enabled = true;
-        state.sync_options();
-        assert!(state.engine.macro_table.add("bc", "báo cáo"));
-
-        for ch in ['b', 'c', '.'] {
-            let (backs, out) = process_vi_key_for_macro_editor(&mut state, ch as u8);
-            // Typing `bc.` inside Gõ tắt must never expand `báo cáo.`!
-            assert!(!out.contains("báo cáo"), "unexpected macro expansion on '{}': {} ({})", ch, out, backs);
-        }
-        // User's global macro_enabled preference must remain true
-        assert!(state.macro_enabled);
-        state.sync_options();
-        assert!(state.engine.options.macro_enabled);
     }
 
     #[test]
@@ -1392,48 +1761,33 @@ mod tests {
     }
 
     #[test]
-    fn test_macro_editor_vi_bs_adjustment_and_navigation_reset() {
-        let mut state = crate::EngineState::new();
-        // Type "hoafn" -> "hoàn" (modern_style=false puts tone on 'a' in 'oàn'), then backspace
-        // deletes 'n' and engine repositions tone: "hòa" -> backspaces=3, output="òa"
-        state.modern_style = false;
-        state.sync_options();
-        for ch in "hoafn".bytes() {
-            let _ = process_vi_key_for_macro_editor(&mut state, ch);
-        }
-        let r = state.engine.process_backspace();
-        assert!(r.processed && r.backspaces > 1, "expected tone reposition on backspace, got {:?}", (r.processed, r.backspaces));
-        let (adj_backs, text) = process_vi_bs_for_macro_editor(&r).expect("should emit adjustment");
-        // Native browser Backspace already deleted 1 char, so JS must delete backspaces - 1
-        assert_eq!(adj_backs, r.backspaces - 1);
-        assert!(!text.is_empty());
-
-        // Single-char backspace (backspaces <= 1) returns None (browser Backspace alone handles it)
-        let r_plain = phong_3_bao_tap_engine::engine::ProcessResult {
-            backspaces: 1,
-            backspaces_bytes: 1,
-            output: Vec::new(),
-            out_type: phong_3_bao_tap_engine::engine::OutputType::Char,
-            processed: true,
-        };
-        assert!(process_vi_bs_for_macro_editor(&r_plain).is_none());
-
-        // HTML guards negative slice and emits vi_reset for all navigation/delete keys
-        let html = build_macro_html("[]");
-        assert!(html.contains("Math.max(0, p - b)"));
-        for nav in [
-            "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown",
-            "Home", "End", "PageUp", "PageDown", "Delete",
-        ] {
-            assert!(html.contains(nav), "missing vi_reset navigation key {nav}");
-        }
-    }
-
-    #[test]
     fn test_macro_modal_lifetime_guard() {
         assert!(!is_macro_window_alive_with(false, 123, |_| true));
         assert!(!is_macro_window_alive_with(true, 0, |_| true));
         assert!(!is_macro_window_alive_with(true, 123, |_| false));
         assert!(is_macro_window_alive_with(true, 123, |h| h == 123));
+    }
+
+    #[test]
+    fn test_macro_filter_rows_and_layout() {
+        let mut table = MacroTable::new();
+        assert!(table.add("bc", "báo cáo"));
+        assert!(table.add("đc", "địa chỉ"));
+        assert!(table.add("t2", "Thứ hai"));
+
+        assert_eq!(filter_macros(&table, "").len(), 3);
+        assert_eq!(filter_macros(&table, "  BC ").len(), 1);
+        assert_eq!(filter_macros(&table, "địa").len(), 1);
+        assert_eq!(filter_macros(&table, "xyz").len(), 0);
+
+        let layout = MacroLayout::compute(96);
+        assert!(layout.client_w > 0 && layout.client_w <= 460);
+        assert!(layout.client_h > 0 && layout.client_h <= 460);
+        assert!(layout.lbl_hint.y + layout.lbl_hint.h < layout.grp_add.y);
+        assert!(layout.grp_add.y + layout.grp_add.h < layout.grp_list.y);
+        assert!(layout.grp_list.y + layout.grp_list.h < layout.lbl_status.y);
+        assert!(layout.lbl_status.y + layout.lbl_status.h < layout.btn_import.y);
+        assert_eq!(layout.btn_import.y, layout.btn_export.y);
+        assert_eq!(layout.btn_export.y, layout.btn_close.y);
     }
 }

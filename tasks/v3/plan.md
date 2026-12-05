@@ -55,7 +55,7 @@ Detailed acceptance criteria, verification commands, dependencies, and file list
 - [x] Workspace compiles cleanly under default and `--features debug_hook`; `ui_win32` and `gui` unit tests pass; Config window code uses compact vertical stack with UIPI notice and zero `info.rs` dependencies (desktop launch check pending running V2 instance exit)
 
 ### Phase 2: Core Tool Dialogs (`Gõ tắt`, `Loại trừ`, `Chuyển mã`)
-- [ ] Task 3: Replace `Gõ tắt` WebView2 dialog with native Win32 `SysListView32` + `EDIT` dialog (`gui.rs`) and enable hook Vietnamese typing with macro suppression (`hook.rs`, `send.rs`)
+- [x] Task 3: Replace `Gõ tắt` WebView2 dialog with native Win32 `SysListView32` + `EDIT` dialog (`gui.rs`) and enable hook Vietnamese typing with macro suppression (`hook.rs`, `send.rs`)
 - [ ] Task 4: Replace `Loại trừ` WebView2 dialog with native Win32 dialog (`blacklist.rs`)
 - [ ] Task 5: Replace `Chuyển mã` WebView2 dialog with native Win32 dialog (`converter.rs`)
 
