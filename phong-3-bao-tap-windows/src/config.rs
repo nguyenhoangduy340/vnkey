@@ -280,6 +280,7 @@ fn apply_config(cfg: &ConfigFile, apply_custom_hotkeys: bool) {
                 });
             }
         }
+        crate::hotkey::sync_toggle_builtin(&hk);
     }
 
     if let Ok(mut list) = crate::blacklist::BLACKLIST.lock() {
@@ -441,6 +442,7 @@ mod tests {
         {
             if let Ok(mut hk) = crate::hotkey::HOTKEY_SETTINGS.lock() {
                 *hk = crate::hotkey::HotkeySettings::default();
+                crate::hotkey::sync_toggle_builtin(&hk);
             }
             if let Ok(mut list) = crate::blacklist::BLACKLIST.lock() {
                 list.clear();
@@ -528,6 +530,29 @@ mod tests {
             assert_eq!(hk.conv_mods, 2);
             assert_eq!(hk.custom.len(), 1);
             assert_eq!(hk.custom[0].vk, 65);
+            assert!(crate::hotkey::is_toggle_builtin());
+        });
+    }
+
+    #[test]
+    fn test_apply_config_syncs_toggle_is_builtin_cache() {
+        with_temp_env(|dir| {
+            assert!(crate::hotkey::is_toggle_builtin());
+            fs::write(
+                dir.join("config.json"),
+                "{\n  \"toggle_vk\": 90,\n  \"toggle_mods\": 1\n}\n",
+            )
+            .unwrap();
+            load_from_dir(dir);
+            assert!(!crate::hotkey::is_toggle_builtin());
+
+            fs::write(
+                dir.join("config.json"),
+                "{\n  \"toggle_vk\": 0,\n  \"toggle_mods\": 0\n}\n",
+            )
+            .unwrap();
+            load_from_dir(dir);
+            assert!(crate::hotkey::is_toggle_builtin());
         });
     }
 

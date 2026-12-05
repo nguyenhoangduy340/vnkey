@@ -50,6 +50,7 @@ pub const HOTKEY_ID_CUSTOM_BASE: i32 = 9100;
 static HK_OPEN: AtomicBool = AtomicBool::new(false);
 static HK_HWND: AtomicIsize = AtomicIsize::new(0);
 static HOTKEY_CAPTURING: AtomicBool = AtomicBool::new(false);
+static TOGGLE_IS_BUILTIN: AtomicBool = AtomicBool::new(true);
 
 /// `true` khi hộp thoại `Gán phím` đang chờ người dùng nhấn tổ hợp phím mới.
 pub fn is_capturing() -> bool {
@@ -154,11 +155,12 @@ pub fn register_hotkeys(hwnd: HWND) {
 }
 
 pub fn unregister_hotkeys(hwnd: HWND) {
+    let max_custom = (CS_IDS.len() + IM_NAMES.len()) as i32;
     // SAFETY: Unregisters hotkey IDs previously registered on `hwnd`.
     unsafe {
         let _ = UnregisterHotKey(hwnd, HOTKEY_ID_TOGGLE);
         let _ = UnregisterHotKey(hwnd, HOTKEY_ID_CONVERT);
-        for i in 0..30 {
+        for i in 0..max_custom {
             let _ = UnregisterHotKey(hwnd, HOTKEY_ID_CUSTOM_BASE + i);
         }
     }
@@ -178,11 +180,17 @@ fn reregister_hotkeys() {
     }
 }
 
+fn sync_toggle_builtin_flag(flag: &AtomicBool, hk: &HotkeySettings) {
+    flag.store(hk.toggle_vk == 0 && hk.toggle_mods == 0, Ordering::Release);
+}
+
+/// Sync the cached lock-free `TOGGLE_IS_BUILTIN` flag from `hk`.
+pub fn sync_toggle_builtin(hk: &HotkeySettings) {
+    sync_toggle_builtin_flag(&TOGGLE_IS_BUILTIN, hk);
+}
+
 pub fn is_toggle_builtin() -> bool {
-    match HOTKEY_SETTINGS.lock() {
-        Ok(hk) => hk.toggle_vk == 0 && hk.toggle_mods == 0,
-        Err(_) => true,
-    }
+    TOGGLE_IS_BUILTIN.load(Ordering::Acquire)
 }
 
 // ── Logic gán phím thuần ───────────────────────────────────────────────────
@@ -372,7 +380,7 @@ impl HotkeyLayout {
         let mut btn_conv_set = RectPx { x: 0, y: 0, w: 0, h: 0 };
         let mut btn_conv_clr = RectPx { x: 0, y: 0, w: 0, h: 0 };
 
-        let label_w = s(124);
+        let label_w = s(132);
         let btn_w = s(44);
         let grp_common = stack.add_group(title_pad, pad, s(5), |inner| {
             let row1 = inner.add_row(s(22));
@@ -553,7 +561,11 @@ fn handle_captured_key(state: &mut HotkeyWindowState, vk: u32, ctrl: bool, alt: 
         CaptureKeyAction::Commit { vk, mods } => {
             let applied = {
                 let mut hk = HOTKEY_SETTINGS.lock().unwrap_or_else(|e| e.into_inner());
-                apply_captured_hotkey(&mut hk, target, vk, mods)
+                let ok = apply_captured_hotkey(&mut hk, target, vk, mods);
+                if ok && target == CaptureTarget::Toggle {
+                    sync_toggle_builtin(&hk);
+                }
+                ok
             };
             if applied && target == CaptureTarget::Convert {
                 if let Ok(mut cs) = crate::converter::CONV_SETTINGS.lock() {
@@ -583,6 +595,7 @@ fn handle_clear_hotkey(state: &mut HotkeyWindowState, is_toggle: bool) {
         if is_toggle {
             hk.toggle_vk = 0;
             hk.toggle_mods = 0;
+            sync_toggle_builtin(&hk);
         } else {
             hk.conv_vk = 0;
             hk.conv_mods = 0;
@@ -690,10 +703,6 @@ unsafe extern "system" fn hotkey_wnd_proc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
-    use windows::Win32::Graphics::Gdi::{
-        COLOR_BTNFACE, GetSysColorBrush, HDC, SetBkMode, SetTextColor, TRANSPARENT,
-    };
-
     match msg {
         WM_COMMAND => {
             let ctrl_id = (wparam.0 & 0xFFFF) as u16;
@@ -705,7 +714,8 @@ unsafe extern "system" fn hotkey_wnd_proc(
         }
         WM_NOTIFY => {
             if lparam.0 != 0 {
-                let hdr = &*(lparam.0 as *const NMHDR);
+                // SAFETY: `lparam.0 != 0` points to a valid `NMHDR` supplied by Win32 `WM_NOTIFY`.
+                let hdr = unsafe { &*(lparam.0 as *const NMHDR) };
                 if hdr.idFrom as i32 == ID_HK_LV_CUSTOM && hdr.code == NM_DBLCLK {
                     if let Some(state) = ui_win32::borrow_user_data::<HotkeyWindowState>(hwnd) {
                         if let Some(idx) = ui_win32::listview_selected_index(state.lv_custom) {
@@ -728,25 +738,21 @@ unsafe extern "system" fn hotkey_wnd_proc(
         }
         WM_CTLCOLORSTATIC => {
             if let Some(state) = ui_win32::borrow_user_data::<HotkeyWindowState>(hwnd) {
-                let ctl = HWND(lparam.0 as *mut std::ffi::c_void);
-                let hdc = HDC(wparam.0 as *mut std::ffi::c_void);
-                if ctl == state.lbl_hint {
-                    SetBkMode(hdc, TRANSPARENT);
-                    let color = if state.hint_is_err {
-                        COLORREF(0x001C_2BC4)
-                    } else {
-                        COLORREF(0x000F_7B0F)
-                    };
-                    SetTextColor(hdc, color);
-                    return LRESULT(GetSysColorBrush(COLOR_BTNFACE).0 as isize);
+                if let Some(res) = ui_win32::handle_ctlcolor_status(
+                    wparam,
+                    lparam,
+                    state.lbl_hint,
+                    state.hint_is_err,
+                ) {
+                    return res;
                 }
+                let ctl = HWND(lparam.0 as *mut std::ffi::c_void);
                 let is_active_box = (ctl == state.box_tog
                     && state.capturing == Some(CaptureTarget::Toggle))
                     || (ctl == state.box_conv
                         && state.capturing == Some(CaptureTarget::Convert));
                 if is_active_box {
-                    SetTextColor(hdc, COLORREF(0x00B4_5309));
-                    return DefWindowProcW(hwnd, msg, wparam, lparam);
+                    return ui_win32::paint_static_text(wparam, ui_win32::CAPTURE_AMBER_COLOR);
                 }
             }
             DefWindowProcW(hwnd, msg, wparam, lparam)
@@ -837,7 +843,7 @@ fn run_hotkey() {
     ui_win32::create_child(hwnd, btn_class, "Chung", grp_style, WINDOW_EX_STYLE::default(), layout.grp_common, 0, &font, hinstance);
     ui_win32::create_child(hwnd, static_class, "Chuyển Việt/Anh:", lbl_mid, WINDOW_EX_STYLE::default(), layout.lbl_tog, 0, &font, hinstance);
     let box_tog = ui_win32::create_child(hwnd, edit_class, "", ro_edit_style, edt_ex, layout.box_tog, ID_HK_BOX_TOG, &font, hinstance);
-    ui_win32::create_child(hwnd, btn_class, "Gán", btn_style, WINDOW_EX_STYLE::default(), layout.btn_tog_set, ID_HK_BTN_TOG_SET, &font, hinstance);
+    let btn_tog_set = ui_win32::create_child(hwnd, btn_class, "Gán", btn_style, WINDOW_EX_STYLE::default(), layout.btn_tog_set, ID_HK_BTN_TOG_SET, &font, hinstance);
     ui_win32::create_child(hwnd, btn_class, "Xóa", btn_style, WINDOW_EX_STYLE::default(), layout.btn_tog_clr, ID_HK_BTN_TOG_CLR, &font, hinstance);
 
     ui_win32::create_child(hwnd, static_class, "Chuyển mã Clipboard:", lbl_mid, WINDOW_EX_STYLE::default(), layout.lbl_conv, 0, &font, hinstance);
@@ -896,6 +902,7 @@ fn run_hotkey() {
     unsafe {
         let _ = ShowWindow(hwnd, SW_SHOW);
         let _ = SetForegroundWindow(hwnd);
+        let _ = SetFocus(btn_tog_set);
 
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, HWND::default(), 0, 0).as_bool() {
@@ -915,6 +922,10 @@ fn run_hotkey() {
                         handle_captured_key(state, vk, ctrl, alt, shift);
                     }
                 }
+                continue;
+            }
+            if msg.message == WM_KEYDOWN && msg.wParam.0 as u16 == VK_DELETE.0 && GetFocus() == lv_custom {
+                let _ = PostMessageW(hwnd, WM_COMMAND, WPARAM(ID_HK_BTN_CUST_DEL as usize), LPARAM(0));
                 continue;
             }
             if IsDialogMessageW(hwnd, &msg).as_bool() {
@@ -1012,7 +1023,25 @@ mod tests {
         let layout = HotkeyLayout::compute(96);
         assert!(layout.client_w > 0 && layout.client_w <= 440);
         assert!(layout.client_h > 0 && layout.client_h <= 420);
+        assert!(layout.lbl_conv.w >= 132);
         assert!(layout.grp_common.y + layout.grp_common.h < layout.grp_custom.y);
         assert!(layout.grp_custom.y + layout.grp_custom.h < layout.btn_close.y);
+    }
+
+    #[test]
+    fn test_toggle_is_builtin_flag_updates() {
+        let flag = AtomicBool::new(true);
+        let mut hk = HotkeySettings::default();
+        sync_toggle_builtin_flag(&flag, &hk);
+        assert!(flag.load(Ordering::Acquire));
+
+        apply_captured_hotkey(&mut hk, CaptureTarget::Toggle, 0x5A, 1);
+        sync_toggle_builtin_flag(&flag, &hk);
+        assert!(!flag.load(Ordering::Acquire));
+
+        hk.toggle_vk = 0;
+        hk.toggle_mods = 0;
+        sync_toggle_builtin_flag(&flag, &hk);
+        assert!(flag.load(Ordering::Acquire));
     }
 }

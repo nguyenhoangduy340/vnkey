@@ -124,12 +124,12 @@ pub fn invalidate_cache() {
     }
 }
 
-pub fn is_foreground_blacklisted() -> bool {
+pub fn foreground_blacklist_status() -> (isize, bool) {
     let hwnd = unsafe { GetForegroundWindow() }.0 as isize;
     let cur_gen = CACHE_GEN.load(Ordering::Acquire);
     if let Some(cache) = try_lock_mutex(&FG_CACHE) {
         if let Some(hit) = cache.cached_blacklisted(hwnd, cur_gen) {
-            return hit;
+            return (hwnd, hit);
         }
     }
     let Some((exe, blacklisted)) = resolve_for_hwnd(
@@ -137,14 +137,14 @@ pub fn is_foreground_blacklisted() -> bool {
         |h| exe_from_hwnd(HWND(h as _)),
         check_exe_in_blacklist,
     ) else {
-        return false;
+        return (hwnd, false);
     };
     if CACHE_GEN.load(Ordering::Acquire) == cur_gen {
         if let Some(mut cache) = try_lock_mutex(&FG_CACHE) {
             cache.store(hwnd, cur_gen, exe, blacklisted);
         }
     }
-    blacklisted
+    (hwnd, blacklisted)
 }
 
 fn exe_from_hwnd(hwnd: HWND) -> Option<String> {
@@ -416,7 +416,6 @@ fn handle_blacklist_command(hwnd: HWND, ctrl_id: u16, notify: u16, state: &mut B
         return;
     }
     match ctrl_id as i32 {
-        x if x == IDOK.0 => handle_bl_add(state),
         x if x == IDCANCEL.0 || x == ID_BL_BTN_CLOSE => {
             // SAFETY: Destroys the `Loại trừ` dialog owned by this thread.
             unsafe {
@@ -476,6 +475,7 @@ unsafe extern "system" fn blacklist_wnd_proc(
             LRESULT(0)
         }
         WM_NCDESTROY => {
+            ui_win32::drain_app_payloads::<(String, bool)>(hwnd, WM_BL_PICK_RESULT);
             BL_HWND.store(0, Ordering::SeqCst);
             let _ = ui_win32::take_user_data::<BlacklistWindowState>(hwnd);
             DefWindowProcW(hwnd, msg, wparam, lparam)
@@ -485,7 +485,7 @@ unsafe extern "system" fn blacklist_wnd_proc(
 }
 
 fn run_blacklist() {
-    use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus, VK_RETURN};
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus, VK_DELETE, VK_RETURN};
     use windows::core::{PCWSTR, w};
 
     const SS_CENTERIMAGE: u32 = 0x0200;
@@ -607,9 +607,17 @@ fn run_blacklist() {
 
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, HWND::default(), 0, 0).as_bool() {
-            if msg.message == WM_KEYDOWN && msg.wParam.0 as u16 == VK_RETURN.0 && GetFocus() == edt_exe {
-                let _ = PostMessageW(hwnd, WM_COMMAND, WPARAM(ID_BL_BTN_ADD as usize), LPARAM(0));
-                continue;
+            if msg.message == WM_KEYDOWN {
+                let vk = msg.wParam.0 as u16;
+                let focused = GetFocus();
+                if vk == VK_RETURN.0 && focused == edt_exe {
+                    let _ = PostMessageW(hwnd, WM_COMMAND, WPARAM(ID_BL_BTN_ADD as usize), LPARAM(0));
+                    continue;
+                }
+                if vk == VK_DELETE.0 && focused == lb_apps {
+                    let _ = PostMessageW(hwnd, WM_COMMAND, WPARAM(ID_BL_BTN_REMOVE as usize), LPARAM(0));
+                    continue;
+                }
             }
             if IsDialogMessageW(hwnd, &msg).as_bool() {
                 continue;

@@ -7,7 +7,8 @@ use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
 static MACRO_OPEN: AtomicBool = AtomicBool::new(false);
 static MACRO_HWND: AtomicIsize = AtomicIsize::new(0);
 static MACRO_EDIT_FOCUSED: AtomicBool = AtomicBool::new(false);
-static MACRO_DIALOG_BUSY: AtomicBool = AtomicBool::new(false);
+
+pub const MAX_EVKEY_IMPORT_BYTES: u64 = 4 * 1024 * 1024;
 
 pub fn is_macro_edit_focused() -> bool {
     MACRO_EDIT_FOCUSED.load(Ordering::Acquire)
@@ -89,8 +90,17 @@ fn format_import_summary(stats: &phong_3_bao_tap_engine::macro_table::EvkeyImpor
     )
 }
 
-fn is_macro_window_alive(owner_hwnd: isize) -> bool {
-    ui_win32::is_window_alive(&MACRO_OPEN, owner_hwnd)
+fn validate_evkey_file_size(len: u64) -> Result<(), String> {
+    if len > MAX_EVKEY_IMPORT_BYTES {
+        return Err("Tệp EVKey quá lớn (tối đa 4 MiB).".to_string());
+    }
+    Ok(())
+}
+
+fn read_evkey_import_file(path: &std::path::Path) -> Result<Vec<u8>, String> {
+    let meta = std::fs::metadata(path).map_err(|e| format!("Không thể đọc tệp: {e}"))?;
+    validate_evkey_file_size(meta.len())?;
+    std::fs::read(path).map_err(|e| format!("Không thể đọc tệp: {e}"))
 }
 
 const MACRO_HINT_TEXT: &str =
@@ -214,9 +224,7 @@ const ID_MACRO_BTN_DEL: i32 = 206;
 const ID_MACRO_BTN_IMPORT: i32 = 207;
 const ID_MACRO_BTN_EXPORT: i32 = 208;
 const ID_MACRO_BTN_CLOSE: i32 = 209;
-
-const WM_MACRO_STATUS: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 1;
-const WM_MACRO_IMPORT_DONE: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 2;
+const ID_MACRO_CMD_LOAD: i32 = 210;
 
 struct MacroWindowState {
     _font: UiFont,
@@ -229,6 +237,7 @@ struct MacroWindowState {
     lbl_count: windows::Win32::Foundation::HWND,
     lbl_status: windows::Win32::Foundation::HWND,
     status_is_err: bool,
+    suppress_search_change: bool,
     displayed_rows: Vec<(String, String)>,
 }
 
@@ -343,8 +352,19 @@ fn handle_macro_delete_cmd(state: &mut MacroWindowState) {
     set_macro_status(state, &format!("Đã xóa: {key}"), false);
 }
 
-fn post_macro_message(owner_hwnd: isize, msg_id: u32, text: String, is_err: bool) {
-    ui_win32::post_app_payload(&MACRO_OPEN, owner_hwnd, msg_id, (text, is_err));
+fn load_selected_macro_into_inputs(state: &MacroWindowState) {
+    use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
+
+    if let Some(sel) = ui_win32::listview_selected_index(state.lv_macros) {
+        if let Some((k, v)) = state.displayed_rows.get(sel).cloned() {
+            ui_win32::set_window_text(state.edt_key, &k);
+            ui_win32::set_window_text(state.edt_val, &v);
+            // SAFETY: Moves focus to `Thay thế` after loading the selected macro for editing.
+            unsafe {
+                let _ = SetFocus(state.edt_val);
+            }
+        }
+    }
 }
 
 fn handle_macro_command(
@@ -354,7 +374,7 @@ fn handle_macro_command(
     state: &mut MacroWindowState,
 ) {
     use windows::Win32::UI::WindowsAndMessaging::{
-        DestroyWindow, EN_CHANGE, EN_KILLFOCUS, EN_SETFOCUS, IDCANCEL, IDOK,
+        DestroyWindow, EN_CHANGE, EN_KILLFOCUS, EN_SETFOCUS, IDCANCEL,
     };
 
     const BN_CLICKED_CODE: u16 = 0;
@@ -370,31 +390,28 @@ fn handle_macro_command(
             return;
         }
         if id == ID_MACRO_EDT_SEARCH && notify == EN_CHANGE as u16 {
-            refresh_macro_list(state);
+            if !state.suppress_search_change {
+                refresh_macro_list(state);
+            }
             return;
         }
     }
 
     match id {
-        x if (x == IDOK.0 || x == IDCANCEL.0 || x == ID_MACRO_BTN_CLOSE)
-            && notify == BN_CLICKED_CODE =>
-        {
-            if x == IDOK.0 {
-                handle_macro_add_cmd(state);
-            } else {
-                // SAFETY: Closes and destroys the `Gõ tắt` dialog owned by this thread.
-                unsafe {
-                    let _ = DestroyWindow(hwnd);
-                }
+        x if (x == IDCANCEL.0 || x == ID_MACRO_BTN_CLOSE) && notify == BN_CLICKED_CODE => {
+            // SAFETY: Closes and destroys the `Gõ tắt` dialog owned by this thread.
+            unsafe {
+                let _ = DestroyWindow(hwnd);
             }
         }
         ID_MACRO_BTN_ADD if notify == BN_CLICKED_CODE => handle_macro_add_cmd(state),
         ID_MACRO_BTN_DEL if notify == BN_CLICKED_CODE => handle_macro_delete_cmd(state),
+        ID_MACRO_CMD_LOAD if notify == BN_CLICKED_CODE => load_selected_macro_into_inputs(state),
         ID_MACRO_BTN_IMPORT if notify == BN_CLICKED_CODE => {
-            handle_macro_import(hwnd.0 as isize);
+            handle_macro_import(hwnd, state);
         }
         ID_MACRO_BTN_EXPORT if notify == BN_CLICKED_CODE => {
-            handle_macro_export(hwnd.0 as isize);
+            handle_macro_export(hwnd, state);
         }
         _ => {}
     }
@@ -408,7 +425,6 @@ unsafe extern "system" fn macro_wnd_proc(
 ) -> windows::Win32::Foundation::LRESULT {
     use windows::Win32::Foundation::{HWND, LRESULT};
     use windows::Win32::UI::Controls::{NMHDR, NM_DBLCLK};
-    use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
     use windows::Win32::UI::WindowsAndMessaging::{
         DefWindowProcW, DestroyWindow, PostQuitMessage, WM_CLOSE, WM_COMMAND, WM_CTLCOLORSTATIC,
         WM_DESTROY, WM_NCDESTROY, WM_NOTIFY,
@@ -425,35 +441,12 @@ unsafe extern "system" fn macro_wnd_proc(
         }
         WM_NOTIFY => {
             if lparam.0 != 0 {
-                let hdr = &*(lparam.0 as *const NMHDR);
+                // SAFETY: `lparam.0 != 0` points to a valid `NMHDR` supplied by Win32 `WM_NOTIFY`.
+                let hdr = unsafe { &*(lparam.0 as *const NMHDR) };
                 if hdr.idFrom == ID_MACRO_LV as usize && hdr.code == NM_DBLCLK {
                     if let Some(state) = ui_win32::borrow_user_data::<MacroWindowState>(hwnd) {
-                        if let Some(sel) = ui_win32::listview_selected_index(state.lv_macros) {
-                            if let Some((k, v)) = state.displayed_rows.get(sel).cloned() {
-                                ui_win32::set_window_text(state.edt_key, &k);
-                                ui_win32::set_window_text(state.edt_val, &v);
-                                let _ = SetFocus(state.edt_val);
-                            }
-                        }
+                        load_selected_macro_into_inputs(state);
                     }
-                }
-            }
-            LRESULT(0)
-        }
-        WM_MACRO_STATUS => {
-            if let Some(payload) = ui_win32::take_app_payload::<(String, bool)>(lparam) {
-                if let Some(state) = ui_win32::borrow_user_data::<MacroWindowState>(hwnd) {
-                    set_macro_status(state, &payload.0, payload.1);
-                }
-            }
-            LRESULT(0)
-        }
-        WM_MACRO_IMPORT_DONE => {
-            if let Some(payload) = ui_win32::take_app_payload::<(String, bool)>(lparam) {
-                if let Some(state) = ui_win32::borrow_user_data::<MacroWindowState>(hwnd) {
-                    ui_win32::set_window_text(state.edt_search, "");
-                    refresh_macro_list(state);
-                    set_macro_status(state, &payload.0, payload.1);
                 }
             }
             LRESULT(0)
@@ -499,7 +492,7 @@ fn run_macro_window() {
     use windows::Win32::UI::Controls::{
         LVS_REPORT, LVS_SHOWSELALWAYS, LVS_SINGLESEL, WC_LISTVIEWW,
     };
-    use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus, VK_RETURN};
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus, VK_DELETE, VK_RETURN};
     use windows::Win32::UI::WindowsAndMessaging::{
         BS_GROUPBOX, BS_PUSHBUTTON, CreateWindowExW, DispatchMessageW, ES_AUTOHSCROLL,
         GetMessageW, IsDialogMessageW, MSG, PostMessageW, SW_SHOW, SetForegroundWindow,
@@ -647,12 +640,13 @@ fn run_macro_window() {
         lbl_count,
         lbl_status,
         status_is_err: false,
+        suppress_search_change: false,
         displayed_rows: Vec::new(),
     });
     refresh_macro_list(&mut state);
     ui_win32::set_user_data(hwnd, state);
 
-    // SAFETY: Displays, focuses, and pumps messages for the `Gõ tắt` dialog, routing `Enter` on input `EDIT`s to `Thêm`.
+    // SAFETY: Displays, focuses, and pumps messages for the `Gõ tắt` dialog, handling Enter/Delete cleanly.
     unsafe {
         let _ = ShowWindow(hwnd, SW_SHOW);
         let _ = SetForegroundWindow(hwnd);
@@ -660,13 +654,24 @@ fn run_macro_window() {
 
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, HWND::default(), 0, 0).as_bool() {
-            if msg.message == WM_KEYDOWN && msg.wParam.0 as u16 == VK_RETURN.0 {
+            if msg.message == WM_KEYDOWN {
+                let vk = msg.wParam.0 as u16;
                 let focused = GetFocus();
-                if focused == edt_key || focused == edt_val {
-                    let _ = PostMessageW(hwnd, WM_COMMAND, WPARAM(ID_MACRO_BTN_ADD as usize), LPARAM(0));
-                    continue;
+                if vk == VK_RETURN.0 {
+                    if focused == edt_key || focused == edt_val {
+                        let _ = PostMessageW(hwnd, WM_COMMAND, WPARAM(ID_MACRO_BTN_ADD as usize), LPARAM(0));
+                        continue;
+                    }
+                    if focused == lv_macros {
+                        let _ = PostMessageW(hwnd, WM_COMMAND, WPARAM(ID_MACRO_CMD_LOAD as usize), LPARAM(0));
+                        continue;
+                    }
+                    if focused == edt_search {
+                        continue;
+                    }
                 }
-                if focused == edt_search {
+                if vk == VK_DELETE.0 && focused == lv_macros {
+                    let _ = PostMessageW(hwnd, WM_COMMAND, WPARAM(ID_MACRO_BTN_DEL as usize), LPARAM(0));
                     continue;
                 }
             }
@@ -679,17 +684,9 @@ fn run_macro_window() {
     }
 }
 
-struct BusyGuard;
-impl Drop for BusyGuard {
-    fn drop(&mut self) {
-        MACRO_DIALOG_BUSY.store(false, Ordering::Release);
-    }
-}
-
-fn pick_evkey_open_file(owner_hwnd: isize) -> Option<std::path::PathBuf> {
+fn pick_evkey_open_file(owner: windows::Win32::Foundation::HWND) -> Option<std::path::PathBuf> {
     use std::ffi::OsString;
     use std::os::windows::ffi::OsStringExt;
-    use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::Controls::Dialogs::{
         GetOpenFileNameW, OFN_EXPLORER, OFN_FILEMUSTEXIST, OFN_HIDEREADONLY, OFN_NOCHANGEDIR,
         OFN_PATHMUSTEXIST, OPENFILENAMEW,
@@ -707,7 +704,7 @@ fn pick_evkey_open_file(owner_hwnd: isize) -> Option<std::path::PathBuf> {
     // SAFETY: `OPENFILENAMEW` is zero-initialized with `lStructSize` set and null-terminated UTF-16 buffers.
     let mut ofn: OPENFILENAMEW = unsafe { std::mem::zeroed() };
     ofn.lStructSize = std::mem::size_of::<OPENFILENAMEW>() as u32;
-    ofn.hwndOwner = HWND(owner_hwnd as *mut std::ffi::c_void);
+    ofn.hwndOwner = owner;
     ofn.lpstrFilter = windows::core::PCWSTR(filter.as_ptr());
     ofn.nFilterIndex = 1;
     ofn.lpstrFile = windows::core::PWSTR(file_buf.as_mut_ptr());
@@ -715,7 +712,7 @@ fn pick_evkey_open_file(owner_hwnd: isize) -> Option<std::path::PathBuf> {
     ofn.lpstrTitle = windows::core::PCWSTR(title.as_ptr());
     ofn.Flags = OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_HIDEREADONLY | OFN_NOCHANGEDIR;
 
-    // SAFETY: Runs modal `GetOpenFileNameW` on a COM STA thread with `OFN_NOCHANGEDIR`.
+    // SAFETY: Runs modal `GetOpenFileNameW` on the `Gõ tắt` UI thread with `OFN_NOCHANGEDIR`.
     let ok = unsafe { GetOpenFileNameW(&mut ofn).as_bool() };
     if !ok {
         return None;
@@ -724,10 +721,9 @@ fn pick_evkey_open_file(owner_hwnd: isize) -> Option<std::path::PathBuf> {
     Some(std::path::PathBuf::from(OsString::from_wide(&file_buf[..end])))
 }
 
-fn pick_evkey_save_file(owner_hwnd: isize) -> Option<std::path::PathBuf> {
+fn pick_evkey_save_file(owner: windows::Win32::Foundation::HWND) -> Option<std::path::PathBuf> {
     use std::ffi::OsString;
     use std::os::windows::ffi::OsStringExt;
-    use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::Controls::Dialogs::{
         GetSaveFileNameW, OFN_EXPLORER, OFN_NOCHANGEDIR, OFN_OVERWRITEPROMPT, OFN_PATHMUSTEXIST,
         OPENFILENAMEW,
@@ -749,7 +745,7 @@ fn pick_evkey_save_file(owner_hwnd: isize) -> Option<std::path::PathBuf> {
     // SAFETY: `OPENFILENAMEW` is zero-initialized with `lStructSize` set and null-terminated UTF-16 buffers.
     let mut ofn: OPENFILENAMEW = unsafe { std::mem::zeroed() };
     ofn.lStructSize = std::mem::size_of::<OPENFILENAMEW>() as u32;
-    ofn.hwndOwner = HWND(owner_hwnd as *mut std::ffi::c_void);
+    ofn.hwndOwner = owner;
     ofn.lpstrFilter = windows::core::PCWSTR(filter.as_ptr());
     ofn.nFilterIndex = 1;
     ofn.lpstrFile = windows::core::PWSTR(file_buf.as_mut_ptr());
@@ -758,7 +754,7 @@ fn pick_evkey_save_file(owner_hwnd: isize) -> Option<std::path::PathBuf> {
     ofn.lpstrDefExt = windows::core::PCWSTR(def_ext.as_ptr());
     ofn.Flags = OFN_EXPLORER | OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
 
-    // SAFETY: Runs modal `GetSaveFileNameW` on a COM STA thread with `OFN_NOCHANGEDIR`.
+    // SAFETY: Runs modal `GetSaveFileNameW` on the `Gõ tắt` UI thread with `OFN_NOCHANGEDIR`.
     let ok = unsafe { GetSaveFileNameW(&mut ofn).as_bool() };
     if !ok {
         return None;
@@ -767,8 +763,11 @@ fn pick_evkey_save_file(owner_hwnd: isize) -> Option<std::path::PathBuf> {
     Some(std::path::PathBuf::from(OsString::from_wide(&file_buf[..end])))
 }
 
-fn confirm_replace_macros(owner_hwnd: isize, existing_count: usize, incoming_count: usize) -> bool {
-    use windows::Win32::Foundation::HWND;
+fn confirm_replace_macros(
+    owner: windows::Win32::Foundation::HWND,
+    existing_count: usize,
+    incoming_count: usize,
+) -> bool {
     use windows::Win32::UI::WindowsAndMessaging::{
         MessageBoxW, IDYES, MB_DEFBUTTON2, MB_ICONQUESTION, MB_YESNO,
     };
@@ -778,10 +777,10 @@ fn confirm_replace_macros(owner_hwnd: isize, existing_count: usize, incoming_cou
     );
     let msg_w = ui_win32::to_wide_null(&msg);
     let cap_w = ui_win32::to_wide_null("Xác nhận nhập EVKey — Phong 3 Bão Táp");
-    // SAFETY: Displays modal confirmation `MessageBoxW` owned by `owner_hwnd`.
+    // SAFETY: Displays same-thread modal confirmation `MessageBoxW` owned by `owner`.
     let res = unsafe {
         MessageBoxW(
-            HWND(owner_hwnd as *mut std::ffi::c_void),
+            owner,
             windows::core::PCWSTR(msg_w.as_ptr()),
             windows::core::PCWSTR(cap_w.as_ptr()),
             MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2,
@@ -790,129 +789,103 @@ fn confirm_replace_macros(owner_hwnd: isize, existing_count: usize, incoming_cou
     res == IDYES
 }
 
-fn handle_macro_import(owner_hwnd: isize) {
-    if MACRO_DIALOG_BUSY.swap(true, Ordering::SeqCst) {
+fn handle_macro_import(hwnd: windows::Win32::Foundation::HWND, state: &mut MacroWindowState) {
+    let Some(path) = pick_evkey_open_file(hwnd) else {
+        return;
+    };
+
+    let bytes = match read_evkey_import_file(&path) {
+        Ok(b) => b,
+        Err(err) => {
+            set_macro_status(state, &err, true);
+            return;
+        }
+    };
+
+    let (new_table, stats) = match prepare_evkey_import(&bytes) {
+        Ok(res) => res,
+        Err(err) => {
+            set_macro_status(state, &err, true);
+            return;
+        }
+    };
+
+    let existing_count = {
+        let g = ENGINE.lock().unwrap_or_else(|e| e.into_inner());
+        g.as_ref().map(|s| s.engine.macro_table.len()).unwrap_or(0)
+    };
+    if existing_count > 0 && !confirm_replace_macros(hwnd, existing_count, stats.imported) {
+        set_macro_status(state, "Đã hủy nhập bảng gõ tắt.", false);
         return;
     }
-    std::thread::spawn(move || {
-        let _busy = BusyGuard;
-        let _com = ui_win32::init_com_apartment();
 
-        let Some(path) = pick_evkey_open_file(owner_hwnd) else {
-            return;
-        };
-        if !is_macro_window_alive(owner_hwnd) {
-            return;
-        }
+    if let Err(err) = crate::config::backup_macros_if_exists() {
+        set_macro_status(state, &err, true);
+        return;
+    }
 
-        let bytes = match std::fs::read(&path) {
-            Ok(b) => b,
-            Err(e) => {
-                post_macro_message(owner_hwnd, WM_MACRO_STATUS, format!("Không thể đọc tệp: {e}"), true);
+    let prev_table = {
+        let mut g = match ENGINE.lock() {
+            Ok(g) => g,
+            Err(_) => {
+                set_macro_status(state, "Không thể khóa trạng thái engine.", true);
                 return;
             }
         };
+        let Some(s) = g.as_mut() else {
+            set_macro_status(state, "Engine chưa sẵn sàng.", true);
+            return;
+        };
+        let prev = std::mem::replace(&mut s.engine.macro_table, new_table);
+        s.engine.reset();
+        prev
+    };
 
-        let (new_table, stats) = match prepare_evkey_import(&bytes) {
-            Ok(res) => res,
-            Err(err) => {
-                post_macro_message(owner_hwnd, WM_MACRO_STATUS, err, true);
-                return;
+    if let Err(err) = crate::config::save_macros() {
+        if let Ok(mut g) = ENGINE.lock() {
+            if let Some(s) = g.as_mut() {
+                s.engine.macro_table = prev_table;
+                s.engine.reset();
             }
-        };
-
-        if !is_macro_window_alive(owner_hwnd) {
-            return;
         }
+        set_macro_status(state, &err, true);
+        return;
+    }
 
-        let existing_count = {
-            let g = ENGINE.lock().unwrap_or_else(|e| e.into_inner());
-            g.as_ref().map(|s| s.engine.macro_table.len()).unwrap_or(0)
-        };
-        if existing_count > 0 && !confirm_replace_macros(owner_hwnd, existing_count, stats.imported) {
-            post_macro_message(owner_hwnd, WM_MACRO_STATUS, "Đã hủy nhập bảng gõ tắt.".to_string(), false);
-            return;
-        }
-        if !is_macro_window_alive(owner_hwnd) {
-            return;
-        }
-
-        if let Err(err) = crate::config::backup_macros_if_exists() {
-            post_macro_message(owner_hwnd, WM_MACRO_STATUS, err, true);
-            return;
-        }
-
-        let prev_table = {
-            let mut g = match ENGINE.lock() {
-                Ok(g) => g,
-                Err(_) => {
-                    post_macro_message(owner_hwnd, WM_MACRO_STATUS, "Không thể khóa trạng thái engine.".to_string(), true);
-                    return;
-                }
-            };
-            let Some(s) = g.as_mut() else {
-                post_macro_message(owner_hwnd, WM_MACRO_STATUS, "Engine chưa sẵn sàng.".to_string(), true);
-                return;
-            };
-            std::mem::replace(&mut s.engine.macro_table, new_table)
-        };
-
-        if let Err(err) = crate::config::save_macros() {
-            if let Ok(mut g) = ENGINE.lock() {
-                if let Some(s) = g.as_mut() {
-                    s.engine.macro_table = prev_table;
-                }
-            }
-            post_macro_message(owner_hwnd, WM_MACRO_STATUS, err, true);
-            return;
-        }
-
-        let summary = format!("Nhập thành công — {}", format_import_summary(&stats));
-        post_macro_message(owner_hwnd, WM_MACRO_IMPORT_DONE, summary, false);
-    });
+    state.suppress_search_change = true;
+    ui_win32::set_window_text(state.edt_search, "");
+    state.suppress_search_change = false;
+    refresh_macro_list(state);
+    set_macro_status(
+        state,
+        &format!("Nhập thành công — {}", format_import_summary(&stats)),
+        false,
+    );
 }
 
-fn handle_macro_export(owner_hwnd: isize) {
-    if MACRO_DIALOG_BUSY.swap(true, Ordering::SeqCst) {
+fn handle_macro_export(hwnd: windows::Win32::Foundation::HWND, state: &mut MacroWindowState) {
+    let Some(path) = pick_evkey_save_file(hwnd) else {
         return;
-    }
-    std::thread::spawn(move || {
-        let _busy = BusyGuard;
-        let _com = ui_win32::init_com_apartment();
+    };
 
-        let Some(path) = pick_evkey_save_file(owner_hwnd) else {
-            return;
-        };
-
-        let (evkey_text, count) = {
-            let g = ENGINE.lock().unwrap_or_else(|e| e.into_inner());
-            match g.as_ref() {
-                Some(s) => (
-                    s.engine.macro_table.to_evkey_text(true),
-                    s.engine.macro_table.len(),
-                ),
-                None => {
-                    post_macro_message(owner_hwnd, WM_MACRO_STATUS, "Engine chưa sẵn sàng.".to_string(), true);
-                    return;
-                }
+    let (evkey_text, count) = {
+        let g = ENGINE.lock().unwrap_or_else(|e| e.into_inner());
+        match g.as_ref() {
+            Some(s) => (
+                s.engine.macro_table.to_evkey_text(true),
+                s.engine.macro_table.len(),
+            ),
+            None => {
+                set_macro_status(state, "Engine chưa sẵn sàng.", true);
+                return;
             }
-        };
-
-        match std::fs::write(&path, evkey_text.as_bytes()) {
-            Ok(()) => post_macro_message(
-                owner_hwnd,
-                WM_MACRO_STATUS,
-                format!("Đã xuất {count} mục gõ tắt ra tệp."),
-                false,
-            ),
-            Err(e) => post_macro_message(
-                owner_hwnd,
-                WM_MACRO_STATUS,
-                format!("Lỗi khi lưu tệp xuất: {e}"),
-                true,
-            ),
         }
-    });
+    };
+
+    match std::fs::write(&path, evkey_text.as_bytes()) {
+        Ok(()) => set_macro_status(state, &format!("Đã xuất {count} mục gõ tắt ra tệp."), false),
+        Err(e) => set_macro_status(state, &format!("Lỗi khi lưu tệp xuất: {e}"), true),
+    }
 }
 
 fn find_macro_entry(
@@ -1010,5 +983,19 @@ mod tests {
         assert!(layout.lbl_status.y + layout.lbl_status.h < layout.btn_import.y);
         assert_eq!(layout.btn_import.y, layout.btn_export.y);
         assert_eq!(layout.btn_export.y, layout.btn_close.y);
+    }
+
+    #[test]
+    fn test_evkey_import_size_limit_guard() {
+        assert!(validate_evkey_file_size(0).is_ok());
+        assert!(validate_evkey_file_size(MAX_EVKEY_IMPORT_BYTES).is_ok());
+        let err = validate_evkey_file_size(MAX_EVKEY_IMPORT_BYTES + 1).unwrap_err();
+        assert!(err.contains("4 MiB"), "unexpected error: {err}");
+
+        let tmp = std::env::temp_dir().join(format!("p3bt-evkey-size-{}.txt", std::process::id()));
+        std::fs::write(&tmp, b"abc||def\n").unwrap();
+        let bytes = read_evkey_import_file(&tmp).unwrap();
+        assert_eq!(bytes, b"abc||def\n");
+        let _ = std::fs::remove_file(&tmp);
     }
 }

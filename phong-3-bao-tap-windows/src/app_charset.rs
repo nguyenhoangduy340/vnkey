@@ -13,7 +13,7 @@ pub use phong_3_bao_tap_engine::app_charset::{
 use phong_3_bao_tap_engine::app_charset::CS_IDS;
 use windows::Win32::Foundation::*;
 use windows::Win32::UI::Controls::{LVS_REPORT, LVS_SHOWSELALWAYS, LVS_SINGLESEL, WC_LISTVIEWW};
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus, VK_RETURN};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus, VK_DELETE, VK_RETURN};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{PCWSTR, w};
 
@@ -281,7 +281,7 @@ fn handle_app_charset_command(
         return;
     }
     match ctrl_id as i32 {
-        x if x == IDOK.0 || x == ID_AC_BTN_ADD => handle_ac_add(state),
+        ID_AC_BTN_ADD => handle_ac_add(state),
         x if x == IDCANCEL.0 || x == ID_AC_BTN_CLOSE => {
             // SAFETY: Destroys the `Bảng mã theo app` dialog owned by this thread.
             unsafe {
@@ -342,6 +342,7 @@ unsafe extern "system" fn app_charset_wnd_proc(
             LRESULT(0)
         }
         WM_NCDESTROY => {
+            ui_win32::drain_app_payloads::<AppCharsetPickResult>(hwnd, WM_AC_PICK_RESULT);
             AC_HWND.store(0, Ordering::SeqCst);
             let _ = ui_win32::take_user_data::<AppCharsetWindowState>(hwnd);
             DefWindowProcW(hwnd, msg, wparam, lparam)
@@ -465,9 +466,17 @@ fn run_app_charset() {
 
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, HWND::default(), 0, 0).as_bool() {
-            if msg.message == WM_KEYDOWN && msg.wParam.0 as u16 == VK_RETURN.0 && GetFocus() == edt_exe {
-                let _ = PostMessageW(hwnd, WM_COMMAND, WPARAM(ID_AC_BTN_ADD as usize), LPARAM(0));
-                continue;
+            if msg.message == WM_KEYDOWN {
+                let vk = msg.wParam.0 as u16;
+                let focused = GetFocus();
+                if vk == VK_RETURN.0 && focused == edt_exe {
+                    let _ = PostMessageW(hwnd, WM_COMMAND, WPARAM(ID_AC_BTN_ADD as usize), LPARAM(0));
+                    continue;
+                }
+                if vk == VK_DELETE.0 && focused == lv_apps {
+                    let _ = PostMessageW(hwnd, WM_COMMAND, WPARAM(ID_AC_BTN_REMOVE as usize), LPARAM(0));
+                    continue;
+                }
             }
             if IsDialogMessageW(hwnd, &msg).as_bool() {
                 continue;

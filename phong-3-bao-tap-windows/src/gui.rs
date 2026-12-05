@@ -82,7 +82,7 @@ struct ConfigLayout {
 impl ConfigLayout {
     fn compute(dpi: u32) -> Self {
         let s = |px| ui_win32::scale_px(px, dpi);
-        let client_w = s(296);
+        let client_w = s(316);
         let margin = s(8);
         let gap = s(6);
         let title_pad = s(16);
@@ -123,7 +123,7 @@ impl ConfigLayout {
             let r2 = inner.add_row(tool_h);
             (btn_tools[2], btn_tools[3]) = VerticalStack::split_row(r2, half, inner_gap);
             btn_tools[4] = inner.add_row(tool_h);
-            lbl_uipi = inner.add_row(s(28));
+            lbl_uipi = inner.add_row(s(40));
         });
 
         let actions = stack.add_row(s(25));
@@ -335,6 +335,7 @@ unsafe extern "system" fn config_wnd_proc(
 fn run_config() {
     use windows::Win32::Foundation::{LPARAM, WPARAM};
     const SS_CENTERIMAGE: u32 = 0x0200;
+    use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
     use windows::Win32::UI::WindowsAndMessaging::{
         BM_SETCHECK, BS_AUTOCHECKBOX, BS_DEFPUSHBUTTON, BS_GROUPBOX, BS_PUSHBUTTON,
         CBS_DROPDOWNLIST, CreateWindowExW, SW_SHOW, SendMessageW, SetForegroundWindow, ShowWindow,
@@ -494,10 +495,11 @@ fn run_config() {
         }),
     );
 
-    // SAFETY: Displays and focuses the newly created Config window before entering its message pump.
+    // SAFETY: Displays, focuses, and moves keyboard focus to `cb_cs` before entering the message pump.
     unsafe {
         let _ = ShowWindow(hwnd, SW_SHOW);
         let _ = SetForegroundWindow(hwnd);
+        let _ = SetFocus(cb_cs);
     }
     ui_win32::run_message_loop(hwnd, true);
 }
@@ -549,9 +551,43 @@ mod tests {
 
     #[test]
     fn test_config_layout_compact_vertical_stack() {
+        use windows::Win32::Foundation::{HWND, RECT};
+        use windows::Win32::Graphics::Gdi::{
+            DrawTextW, DT_CALCRECT, DT_WORDBREAK, GetDC, ReleaseDC, SelectObject,
+        };
+
         let layout = ConfigLayout::compute(96);
-        assert!(layout.client_w > 0 && layout.client_w <= 340, "expected compact width, got {}", layout.client_w);
+        assert!(layout.client_w >= 316 && layout.client_w <= 340, "expected widened compact width, got {}", layout.client_w);
         assert!(layout.client_h > 0 && layout.client_h <= 420, "expected compact height, got {}", layout.client_h);
+        assert!(layout.lbl_uipi.h >= 40, "UIPI label height {} too short for wrapped text", layout.lbl_uipi.h);
+
+        // Measure actual wrapped height of the full UIPI notice using Segoe UI 8pt at 96 DPI.
+        let small_font = UiFont::segoe_ui(96, 8, false);
+        let notice = format!("v{VERSION} — {UIPI_NOTICE}");
+        let mut wide = ui_win32::to_wide_null(&notice);
+        let mut rc = RECT {
+            left: 0,
+            top: 0,
+            right: layout.lbl_uipi.w,
+            bottom: 0,
+        };
+        // SAFETY: Measures wrapped text height against the screen DC using a valid `HFONT`.
+        let measured_h = unsafe {
+            let hdc = GetDC(HWND::default());
+            let prev = SelectObject(hdc, small_font.handle());
+            let text_len = wide.len() - 1;
+            let h = DrawTextW(hdc, &mut wide[..text_len], &mut rc, DT_CALCRECT | DT_WORDBREAK);
+            let _ = SelectObject(hdc, prev);
+            let _ = ReleaseDC(HWND::default(), hdc);
+            h
+        };
+        assert!(
+            layout.lbl_uipi.h >= measured_h,
+            "lbl_uipi.h ({}) < measured wrapped height ({measured_h}) at width {}",
+            layout.lbl_uipi.h,
+            layout.lbl_uipi.w
+        );
+
         // Boxes are stacked strictly top-to-bottom without overlap
         assert!(layout.grp_typing.y + layout.grp_typing.h < layout.grp_options.y);
         assert!(layout.grp_options.y + layout.grp_options.h < layout.grp_tools.y);

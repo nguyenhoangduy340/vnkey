@@ -21,9 +21,9 @@ use windows::Win32::UI::Controls::{
 use windows::Win32::UI::WindowsAndMessaging::{
     AdjustWindowRectEx, CreateWindowExW, DispatchMessageW, GetMessageW, GetSystemMetrics,
     GetWindowLongPtrW, GetWindowTextLengthW, GetWindowTextW, IsDialogMessageW, IsIconic,
-    IsWindow, LoadCursorW, LoadIconW, PostMessageW, RegisterClassW, SendMessageW,
+    IsWindow, LoadCursorW, LoadIconW, PeekMessageW, PostMessageW, RegisterClassW, SendMessageW,
     SetForegroundWindow, SetWindowLongPtrW, SetWindowTextW, ShowWindow, TranslateMessage,
-    CB_ADDSTRING, CB_SETCURSEL, CS_HREDRAW, CS_VREDRAW, GWLP_USERDATA, IDC_ARROW, MSG,
+    CB_ADDSTRING, CB_SETCURSEL, CS_HREDRAW, CS_VREDRAW, GWLP_USERDATA, IDC_ARROW, MSG, PM_REMOVE,
     SM_CXSCREEN, SM_CYSCREEN, SW_RESTORE, WINDOW_EX_STYLE, WINDOW_STYLE, WM_SETFONT,
     WM_SETREDRAW, WNDCLASSW, WNDPROC,
 };
@@ -476,9 +476,10 @@ pub fn run_message_loop(hwnd: HWND, use_is_dialog_msg: bool) {
     }
 }
 
-/// Win32 BGR `COLORREF` colors for status labels.
+/// Win32 BGR `COLORREF` colors for status labels and capture highlights.
 pub const STATUS_ERR_COLOR: COLORREF = COLORREF(0x001C_2BC4);
 pub const STATUS_OK_COLOR: COLORREF = COLORREF(0x000F_7B0F);
+pub const CAPTURE_AMBER_COLOR: COLORREF = COLORREF(0x0009_53B4);
 
 /// Focus an existing singleton window if alive, or spawn its background UI thread.
 pub fn spawn_singleton_window<F>(
@@ -761,6 +762,20 @@ pub unsafe fn take_app_payload<T>(lparam: LPARAM) -> Option<Box<T>> {
     }
 }
 
+/// Drain and drop any pending `msg_id` `Box<T>` payloads queued for `hwnd` (call on `WM_NCDESTROY`).
+///
+/// # Safety
+/// Every pending `msg_id` message for `hwnd` must carry `lparam == 0` or a `Box::into_raw` pointer of type `T`.
+pub unsafe fn drain_app_payloads<T>(hwnd: HWND, msg_id: u32) {
+    let mut msg = MSG::default();
+    while PeekMessageW(&mut msg, hwnd, msg_id, msg_id, PM_REMOVE).as_bool() {
+        if msg.lParam.0 != 0 {
+            // SAFETY: Drained message was posted via `post_app_payload::<T>` and has not been reclaimed yet.
+            drop(Box::from_raw(msg.lParam.0 as *mut T));
+        }
+    }
+}
+
 struct PickBusyGuard(&'static AtomicBool);
 impl Drop for PickBusyGuard {
     fn drop(&mut self) {
@@ -891,6 +906,8 @@ mod tests {
 
     #[test]
     fn test_bgr_color_constants() {
+        // Amber #B45309 in Win32 BGR COLORREF (0x00BBGGRR)
+        assert_eq!(CAPTURE_AMBER_COLOR.0, 0x0009_53B4);
         assert_eq!(STATUS_ERR_COLOR.0, 0x001C_2BC4);
         assert_eq!(STATUS_OK_COLOR.0, 0x000F_7B0F);
     }

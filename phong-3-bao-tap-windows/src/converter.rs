@@ -179,7 +179,7 @@ struct ConverterLayout {
 impl ConverterLayout {
     fn compute(dpi: u32) -> Self {
         let s = |px| ui_win32::scale_px(px, dpi);
-        let client_w = s(380);
+        let client_w = s(400);
         let margin = s(8);
         let gap = s(6);
         let title_pad = s(16);
@@ -198,7 +198,7 @@ impl ConverterLayout {
             let r1;
             (lbl_from, r1) = VerticalStack::split_row(row, s(44), small_gap);
             let r2;
-            (cb_from, r2) = VerticalStack::split_row(r1, s(114), gap);
+            (cb_from, r2) = VerticalStack::split_row(r1, s(122), gap);
             let r3;
             (btn_swap, r3) = VerticalStack::split_row(r2, s(30), gap);
             (lbl_to, cb_to) = VerticalStack::split_row(r3, s(32), small_gap);
@@ -536,10 +536,12 @@ fn run_converter() {
         }),
     );
 
-    // SAFETY: Displays and focuses the `Chuyển mã` dialog before pumping messages.
+    // SAFETY: Displays, focuses, and moves keyboard focus to `edt_text` before pumping messages.
     unsafe {
+        use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
         let _ = ShowWindow(hwnd, SW_SHOW);
         let _ = SetForegroundWindow(hwnd);
+        let _ = SetFocus(edt_text);
     }
     ui_win32::run_message_loop(hwnd, true);
 }
@@ -586,7 +588,8 @@ mod tests {
         assert_eq!(normalize_crlf("a\nb\r\nc"), "a\r\nb\r\nc");
 
         let layout = ConverterLayout::compute(96);
-        assert!(layout.client_w > 0 && layout.client_w <= 420);
+        assert!(layout.client_w >= 400 && layout.client_w <= 420);
+        assert!(layout.cb_from.w >= 122 && layout.cb_to.w >= 122);
         assert!(layout.client_h > 0 && layout.client_h <= 360);
         assert!(layout.grp_charset.y + layout.grp_charset.h < layout.grp_text.y);
         assert!(layout.grp_text.y + layout.grp_text.h < layout.btn_conv_text.y);

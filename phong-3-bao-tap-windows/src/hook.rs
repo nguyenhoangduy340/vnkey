@@ -227,7 +227,8 @@ unsafe extern "system" fn ll_keyboard_proc(
     }
 
     // Bỏ qua xử lý tiếng Việt nếu ứng dụng nền trong danh sách đen
-    if crate::blacklist::is_foreground_blacklisted() {
+    let (fg, blacklisted) = crate::blacklist::foreground_blacklist_status();
+    if blacklisted {
         crate::dlog_hook_event!(kb.vkCode, kb.scanCode, kb.flags.0, kb.dwExtraInfo, kb.time,
             "SKIP_BLACKLISTED");
         return call_next(code, wparam, lparam);
@@ -245,7 +246,6 @@ unsafe extern "system" fn ll_keyboard_proc(
     // - Enter/Tab/Escape → reset engine
     // - Space → soft reset
     // - Click chuột chuyển field → gap > 5 giây (di chuột + click + gõ)
-    let fg = GetForegroundWindow().0 as isize;
     {
         let now_tick = kb.time;
         let last_tick = LAST_PHYSICAL_KEY_TIME.swap(now_tick, Ordering::Relaxed);
