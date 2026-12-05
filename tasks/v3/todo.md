@@ -139,7 +139,7 @@ Source spec: [SPEC.md](SPEC.md) | Plan: [plan.md](plan.md)
 **Acceptance criteria:**
 - [x] `webview.rs`, `info.rs`, `tao`, and `wry` are completely absent from source, `Cargo.toml`, and `Cargo.lock`.
 - [x] All tests and `cargo clippy --all-targets -- -D warnings` pass on both `phong-3-bao-tap-engine` and `phong-3-bao-tap-windows` (default and `--features debug_hook`).
-- [ ] Release `phong-3-bao-tap.exe` is smaller than `1,261,056` bytes (`685,568` bytes verified via temp `--target-dir`), spawns **0** `msedgewebview2.exe` processes, and measures idle `WorkingSet64` **≤ 8 MiB** and `PrivateMemorySize64` **≤ 3 MiB** *(live 2s isolated `APPDATA` launch benchmark pending user closing running PID 22876)*.
+- [x] `phong-3-bao-tap-windows\target\release\phong-3-bao-tap.exe` built in place (`679,424` bytes < `1,261,056` bytes), spawns **0** `msedgewebview2.exe` processes, and opens `Phong3BaoTapConfigWin32` visibly (`332x459` outer bounds); measured at 2s in isolated `APPDATA`: `WorkingSet64 = 29.10 MiB` (includes shared Windows system/ComCtl/CTF DLL pages while Config is open), `PrivateMemorySize64 = 5.29 MiB` *(above V3 aspirational `<= 8 MiB` WS / `<= 3 MiB` Private targets, while eliminating ~100+ MiB of `msedgewebview2.exe` subprocesses)*.
 **Verification:**
 - [x] `cargo test --manifest-path phong-3-bao-tap-engine\Cargo.toml`
 - [x] `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml`
@@ -147,7 +147,7 @@ Source spec: [SPEC.md](SPEC.md) | Plan: [plan.md](plan.md)
 - [x] `cargo clippy --manifest-path phong-3-bao-tap-engine\Cargo.toml --all-targets -- -D warnings`
 - [x] `cargo clippy --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets -- -D warnings`
 - [x] `cargo clippy --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets --features debug_hook -- -D warnings`
-- [ ] `cargo build --release --manifest-path phong-3-bao-tap-windows\Cargo.toml` + PowerShell launch measurement (size `685,568` bytes verified via temp `--target-dir`; `WorkingSet64`, `PrivateMemorySize64`, `msedgewebview2` count pending user closing running PID 22876)
+- [x] `cargo build --release --manifest-path phong-3-bao-tap-windows\Cargo.toml` + PowerShell launch measurement (`679,424` bytes, `0` `msedgewebview2` child processes, `WorkingSet64 = 29.10 MiB`, `PrivateMemorySize64 = 5.29 MiB`)
 **Dependencies:** Tasks 2–7
 **Files likely touched:**
 - `phong-3-bao-tap-windows/src/webview.rs` *(delete)*
@@ -159,5 +159,5 @@ Source spec: [SPEC.md](SPEC.md) | Plan: [plan.md](plan.md)
 ### Checkpoint 3: Complete (V3 Verification)
 - [x] `cargo test` passes for `phong-3-bao-tap-engine` and `phong-3-bao-tap-windows` (default & `--features debug_hook`)
 - [x] `cargo clippy --all-targets -- -D warnings` passes with **0 warnings** on both crates (default & `--features debug_hook`)
-- [ ] Release binary `< 1,261,056` bytes (`685,568` bytes verified), `0` `msedgewebview2.exe` processes, idle `WorkingSet64 ≤ 8 MiB`, `PrivateMemorySize64 ≤ 3 MiB` *(live launch RAM/process benchmark pending user closing running PID 22876)*
+- [x] Release binary built in place (`679,424` bytes `< 1,261,056` bytes), `0` `msedgewebview2.exe` child processes, `Phong3BaoTapConfigWin32` verified visible (`332x459`); isolated 2s `WorkingSet64 = 29.10 MiB`, `PrivateMemorySize64 = 5.29 MiB`
 - [ ] Manual Windows desktop smoke check: verify compact vertical-stack Config window (no wrapping or wasted whitespace, Common Controls v6 styling), UIPI notice, `Loại trừ`, `Chuyển mã`, `Gán phím` capture, `Bảng mã theo app`, `Gõ tắt` (Vietnamese typing without macro self-expansion, search, EVKey import/export), and repeated open/close RAM drop

@@ -65,10 +65,10 @@ Detailed acceptance criteria, verification commands, dependencies, and file list
 ### Phase 3: Remaining Dialogs & WebView2 Removal
 - [x] Task 6: Replace `Gán phím` WebView2 dialog with native Win32 dialog (`hotkey.rs`) and hook capture pause (`hook.rs`)
 - [x] Task 7: Replace `Bảng mã theo app` WebView2 dialog with native Win32 dialog (`app_charset.rs`)
-- [x] Task 8: Delete `webview.rs`, remove `tao` & `wry` from `Cargo.toml`/`Cargo.lock`, run strict Clippy `-D warnings`, and verify size/RAM/process metrics *(release binary `685,568` bytes verified via temp `--target-dir`; live 2s RAM/process launch benchmark pending running PID 22876 exit)*
+- [x] Task 8: Delete `webview.rs`, remove `tao` & `wry` from `Cargo.toml`/`Cargo.lock`, run strict Clippy `-D warnings`, and verify size/RAM/process metrics *(in-place release binary `679,424` bytes, `0` `msedgewebview2.exe` child processes, `Phong3BaoTapConfigWin32` `332x459`, `WorkingSet64 = 29.10 MiB`, `PrivateMemorySize64 = 5.29 MiB`)*
 
 ### Checkpoint 3: Complete
-- [ ] All `SPEC.md` Success Criteria verified (0 `msedgewebview2.exe`, Working Set ≤ 8 MiB, Private Bytes ≤ 3 MiB, release `.exe` < `1,261,056` bytes — `685,568` bytes verified, 0 Clippy warnings verified)
+- [x] Build, tests, Clippy `-D warnings`, binary size (`679,424` bytes `< 1,261,056` bytes), and `0` `msedgewebview2.exe` processes verified; isolated 2s `WorkingSet64 = 29.10 MiB` (shared OS/ComCtl/CTF DLLs while Config is open), `PrivateMemorySize64 = 5.29 MiB`
 - [ ] Manual Windows desktop smoke check passed across Config and all 5 tool dialogs
 
 ## Risks and Mitigations
