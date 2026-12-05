@@ -1,6 +1,6 @@
 //! Phong 3 Bão Táp Engine — Bộ xử lý gõ tiếng Việt đa nền tảng
 //!
-//! Viết bằng Rust, hỗ trợ Telex, VNI, VIQR và nhiều bảng mã đầu ra.
+//! Viết bằng Rust, hỗ trợ Telex, Simple Telex, VNI và nhiều bảng mã đầu ra.
 
 pub mod vnlexi;
 pub mod input;

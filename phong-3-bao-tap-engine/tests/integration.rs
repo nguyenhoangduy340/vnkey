@@ -154,17 +154,60 @@ mod tests {
 
     #[test]
     fn test_telex_ww_then_continue_typing() {
-        // Skipped: local engine treats w as literal, wwa triggers overflow bug
+        let mut engine = Engine::new();
+        engine.set_input_method(InputMethod::Telex);
+
+        // ww -> w, then typing vowel 'a' produces "wa"
+        assert_eq!(type_word(&mut engine, "wwa"), "wa");
     }
 
     #[test]
     fn test_telex_w_consecutive() {
-        // Skipped: local engine treats standalone w as literal
+        let mut engine = Engine::new();
+        engine.set_input_method(InputMethod::Telex);
+
+        // w -> ư, ww -> w, www -> ww
+        assert_eq!(type_word(&mut engine, "w"), "ư");
+        assert_eq!(type_word(&mut engine, "ww"), "w");
+        assert_eq!(type_word(&mut engine, "www"), "ww");
     }
 
     #[test]
     fn test_telex_w_undo_with_tone() {
-        // Skipped: local engine treats standalone w as literal
+        let mut engine = Engine::new();
+        engine.set_input_method(InputMethod::Telex);
+
+        // w -> ư, s -> ứ, w -> reverts ứ to w
+        assert_eq!(type_word(&mut engine, "ws"), "ứ");
+        assert_eq!(type_word(&mut engine, "wsw"), "w");
+    }
+
+    #[test]
+    fn test_simple_telex_default_w_to_uh_and_literal_brackets() {
+        let mut engine = Engine::new();
+        assert_eq!(engine.input.get_im(), InputMethod::SimpleTelex);
+
+        // Built-in w -> ư, ww -> w, and vowel hooks
+        assert_eq!(type_word(&mut engine, "w"), "ư");
+        assert_eq!(type_word(&mut engine, "W"), "Ư");
+        assert_eq!(type_word(&mut engine, "ww"), "w");
+        assert_eq!(type_word(&mut engine, "tuw"), "tư");
+        assert_eq!(type_word(&mut engine, "tow"), "tơ");
+        assert_eq!(type_word(&mut engine, "taw"), "tă");
+
+        // Brackets stay literal in SimpleTelex (unlike Telex)
+        assert_eq!(type_word(&mut engine, "["), "[");
+        assert_eq!(type_word(&mut engine, "]"), "]");
+        assert_eq!(type_word(&mut engine, "{"), "{");
+        assert_eq!(type_word(&mut engine, "}"), "}");
+        assert_eq!(type_word(&mut engine, "[a]"), "[a]");
+        assert_eq!(type_word(&mut engine, "{b}"), "{b}");
+
+        engine.set_input_method(InputMethod::Telex);
+        assert_eq!(type_word(&mut engine, "["), "ơ");
+        assert_eq!(type_word(&mut engine, "]"), "ư");
+        assert_eq!(type_word(&mut engine, "{"), "Ơ");
+        assert_eq!(type_word(&mut engine, "}"), "Ư");
     }
 
     #[test]
@@ -442,8 +485,8 @@ mod tests {
         let mut engine = Engine::new();
 
         engine.set_input_method(InputMethod::Telex);
+        engine.set_input_method(InputMethod::SimpleTelex);
         engine.set_input_method(InputMethod::Vni);
-        engine.set_input_method(InputMethod::Viqr);
         // Should not panic
     }
 

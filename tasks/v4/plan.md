@@ -49,12 +49,12 @@ See [tasks/v4/todo.md](./todo.md) for detailed acceptance criteria, exact files 
 ### Phase 1: Engine Crate (`phong-3-bao-tap-engine`) & Asset Cleanup
 - [x] Task 1: Relocate shared `CS_*`/`IM_*` catalogs and remove engine `app_charset` & `ede-fonts/`
 - [x] Task 2: Remove `ede_mode` (`Tiếng Tây Nguyên`) from engine and FFI
-- [ ] Task 3: Remove `Viqr`/`MsVi` input methods and default engine to `SimpleTelex` with `TelexW`
+- [x] Task 3: Remove `Viqr`/`MsVi` input methods and default engine to `SimpleTelex` with `TelexW`
 
 ### Checkpoint 1: Engine Crate Complete
-- [ ] `cargo test --manifest-path phong-3-bao-tap-engine\Cargo.toml --all-targets` passes
-- [ ] `cargo clippy --manifest-path phong-3-bao-tap-engine\Cargo.toml --all-targets -- -D warnings` passes with zero warnings
-- [ ] `ede-fonts/` and `phong-3-bao-tap-engine/src/app_charset.rs` are deleted
+- [x] `cargo test --manifest-path phong-3-bao-tap-engine\Cargo.toml --all-targets` passes
+- [x] `cargo clippy --manifest-path phong-3-bao-tap-engine\Cargo.toml --all-targets -- -D warnings` passes with zero warnings
+- [x] `ede-fonts/` and `phong-3-bao-tap-engine/src/app_charset.rs` are deleted
 
 ### Phase 2: Windows App (`phong-3-bao-tap-windows`) — UI, Hook & Core
 - [ ] Task 4: Update `gui.rs` and `tray.rs` for v4 removals, 3-button tool row, and `SimpleTelex` default

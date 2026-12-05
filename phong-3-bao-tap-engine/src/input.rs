@@ -1,5 +1,5 @@
 //! Định nghĩa kiểu gõ và xử lý sự kiện phím.
-//! Hỗ trợ Telex, VNI, VIQR và kiểu gõ tùy chỉnh.
+//! Hỗ trợ Telex, Simple Telex, VNI và kiểu gõ tùy chỉnh.
 
 use crate::vnlexi::{VnLexiName, iso_to_vn_lexi};
 
@@ -9,8 +9,6 @@ pub enum InputMethod {
     Telex,
     SimpleTelex,
     Vni,
-    Viqr,
-    MsVi,
     UserDefined,
 }
 
@@ -107,7 +105,7 @@ pub static SIMPLE_TELEX_MAPPING: &[KeyMapping] = &[
     KeyMapping { key: b'R', action: KeyEvType::Tone3 as i32 },
     KeyMapping { key: b'X', action: KeyEvType::Tone4 as i32 },
     KeyMapping { key: b'J', action: KeyEvType::Tone5 as i32 },
-    KeyMapping { key: b'W', action: KeyEvType::HookAll as i32 },
+    KeyMapping { key: b'W', action: KeyEvType::TelexW as i32 },
     KeyMapping { key: b'A', action: KeyEvType::RoofA as i32 },
     KeyMapping { key: b'E', action: KeyEvType::RoofE as i32 },
     KeyMapping { key: b'O', action: KeyEvType::RoofO as i32 },
@@ -127,21 +125,6 @@ pub static VNI_MAPPING: &[KeyMapping] = &[
     KeyMapping { key: b'9', action: KeyEvType::Dd as i32 },
 ];
 
-pub static VIQR_MAPPING: &[KeyMapping] = &[
-    KeyMapping { key: b'0', action: KeyEvType::Tone0 as i32 },
-    KeyMapping { key: b'\'', action: KeyEvType::Tone1 as i32 },
-    KeyMapping { key: b'`', action: KeyEvType::Tone2 as i32 },
-    KeyMapping { key: b'?', action: KeyEvType::Tone3 as i32 },
-    KeyMapping { key: b'~', action: KeyEvType::Tone4 as i32 },
-    KeyMapping { key: b'.', action: KeyEvType::Tone5 as i32 },
-    KeyMapping { key: b'^', action: KeyEvType::RoofAll as i32 },
-    KeyMapping { key: b'+', action: KeyEvType::HookUO as i32 },
-    KeyMapping { key: b'*', action: KeyEvType::HookUO as i32 },
-    KeyMapping { key: b'(', action: KeyEvType::Bowl as i32 },
-    KeyMapping { key: b'D', action: KeyEvType::Dd as i32 },
-    KeyMapping { key: b'\\', action: KeyEvType::EscChar as i32 },
-];
-
 /// Ký hiệu ngắt từ
 pub static WORD_BREAK_SYMS: &[u8] = b",;:.\"'!? <>=+-*/\\_@#$%&(){}[]|";
 
@@ -154,10 +137,10 @@ pub struct InputProcessor {
 impl InputProcessor {
     pub fn new() -> Self {
         let mut proc = Self {
-            im: InputMethod::Telex,
+            im: InputMethod::SimpleTelex,
             key_map: [KeyEvType::Normal as i32; 256],
         };
-        proc.set_im(InputMethod::Telex);
+        proc.set_im(InputMethod::SimpleTelex);
         proc
     }
 
@@ -171,8 +154,7 @@ impl InputProcessor {
             InputMethod::Telex => TELEX_MAPPING,
             InputMethod::SimpleTelex => SIMPLE_TELEX_MAPPING,
             InputMethod::Vni => VNI_MAPPING,
-            InputMethod::Viqr => VIQR_MAPPING,
-            InputMethod::MsVi | InputMethod::UserDefined => {
+            InputMethod::UserDefined => {
                 // Đặt lại bình thường rồi thoát
                 self.key_map = [KeyEvType::Normal as i32; 256];
                 return;
@@ -282,7 +264,7 @@ impl Default for InputProcessor {
     }
 }
 
-pub const IM_NAMES: [&str; 5] = ["Telex", "Simple Telex", "VNI", "VIQR", "MS Vietnamese"];
+pub const IM_NAMES: [&str; 3] = ["Telex", "Simple Telex", "VNI"];
 
 pub fn im_name(id: i32) -> Option<&'static str> {
     IM_NAMES.get(usize::try_from(id).ok()?).copied()
@@ -294,11 +276,18 @@ mod tests {
 
     #[test]
     fn test_im_name() {
-        assert_eq!(IM_NAMES.len(), 5);
+        assert_eq!(IM_NAMES.len(), 3);
         for (idx, &expected) in IM_NAMES.iter().enumerate() {
             assert_eq!(im_name(idx as i32), Some(expected));
         }
         assert_eq!(im_name(-1), None);
-        assert_eq!(im_name(5), None);
+        assert_eq!(im_name(3), None);
+        assert_eq!(im_name(4), None);
+    }
+
+    #[test]
+    fn test_default_input_processor_is_simple_telex() {
+        let proc = InputProcessor::new();
+        assert_eq!(proc.get_im(), InputMethod::SimpleTelex);
     }
 }

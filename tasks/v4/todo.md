@@ -64,14 +64,14 @@ Source plan: [tasks/v4/plan.md](./plan.md) | Source spec: [tasks/v4/SPEC.md](./S
 **Description:** Remove `InputMethod::Viqr`, `InputMethod::MsVi`, and `VIQR_MAPPING` from `input.rs`, shrink `IM_NAMES` to `["Telex", "Simple Telex", "VNI"]`, map `b'W'` in `SIMPLE_TELEX_MAPPING` to `KeyEvType::TelexW` (keeping `[`/`]`/`{`/`}` unmapped as literal `WordBreak` chars), default `InputProcessor::new()` to `InputMethod::SimpleTelex`, drop `3`/`4` arms in `ffi.rs`, and update `tests/integration.rs` (including the 3 skipped `w` tests at lines 155–168 and new `SimpleTelex` coverage).
 
 **Acceptance criteria:**
-- [ ] `InputMethod` retains only `Telex`, `SimpleTelex`, `Vni`, and `UserDefined`; `IM_NAMES` has 3 entries (`["Telex", "Simple Telex", "VNI"]`); `ffi.rs` `p3bt_*_set_input_method` accepts only `0..=2`.
-- [ ] `InputProcessor::new()` (and `Engine::new()`) defaults to `InputMethod::SimpleTelex`, where `w → ư`, `ww → w`, `u/o/a + w → ư/ơ/ă`, and `[` / `]` / `{` / `}` stay literal characters.
-- [ ] `tests/integration.rs` removes `InputMethod::Viqr`, implements the 3 previously skipped `w` tests (matching existing `process_telex_w` semantics), tests `SimpleTelex` standalone `w` + literal brackets + `Engine::new()` default, and keeps `Telex`, `Vni`, and `Charset::Viqr` (`10`) tests passing.
+- [x] `InputMethod` retains only `Telex`, `SimpleTelex`, `Vni`, and `UserDefined`; `IM_NAMES` has 3 entries (`["Telex", "Simple Telex", "VNI"]`); `ffi.rs` `p3bt_*_set_input_method` accepts only `0..=2`.
+- [x] `InputProcessor::new()` (and `Engine::new()`) defaults to `InputMethod::SimpleTelex`, where `w → ư`, `ww → w`, `u/o/a + w → ư/ơ/ă`, and `[` / `]` / `{` / `}` stay literal characters.
+- [x] `tests/integration.rs` removes `InputMethod::Viqr`, implements the 3 previously skipped `w` tests (matching existing `process_telex_w` semantics), tests `SimpleTelex` standalone `w` + literal brackets + `Engine::new()` default, and keeps `Telex`, `Vni`, and `Charset::Viqr` (`10`) tests passing.
 
 **Verification:**
-- [ ] Tests pass: `cargo test --manifest-path phong-3-bao-tap-engine\Cargo.toml --all-targets`
-- [ ] Lint passes: `cargo clippy --manifest-path phong-3-bao-tap-engine\Cargo.toml --all-targets -- -D warnings`
-- [ ] Manual check: Confirm `phong-3-bao-tap-engine/Cargo.toml` retains `once_cell = "1"` and `KeyEvType::EscChar` (`VNE_COUNT = 20`) is unchanged.
+- [x] Tests pass: `cargo test --manifest-path phong-3-bao-tap-engine\Cargo.toml --all-targets`
+- [x] Lint passes: `cargo clippy --manifest-path phong-3-bao-tap-engine\Cargo.toml --all-targets -- -D warnings`
+- [x] Manual check: Confirm `phong-3-bao-tap-engine/Cargo.toml` retains `once_cell = "1"` and `KeyEvType::EscChar` (`VNE_COUNT = 20`) is unchanged.
 
 **Dependencies:** Task 1, Task 2
 
@@ -85,9 +85,9 @@ Source plan: [tasks/v4/plan.md](./plan.md) | Source spec: [tasks/v4/SPEC.md](./S
 ---
 
 ### Checkpoint: After Tasks 1–3 (Engine Crate Complete)
-- [ ] `cargo test --manifest-path phong-3-bao-tap-engine\Cargo.toml --all-targets` passes
-- [ ] `cargo clippy --manifest-path phong-3-bao-tap-engine\Cargo.toml --all-targets -- -D warnings` passes
-- [ ] `ede-fonts/` and `phong-3-bao-tap-engine/src/app_charset.rs` are deleted
+- [x] `cargo test --manifest-path phong-3-bao-tap-engine\Cargo.toml --all-targets` passes
+- [x] `cargo clippy --manifest-path phong-3-bao-tap-engine\Cargo.toml --all-targets -- -D warnings` passes
+- [x] `ede-fonts/` and `phong-3-bao-tap-engine/src/app_charset.rs` are deleted
 - [ ] Note: `phong-3-bao-tap-windows` will fail to compile until Tasks 4–6 complete the Windows migration
 
 ---

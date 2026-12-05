@@ -122,15 +122,13 @@ pub extern "C" fn p3bt_reset() {
 }
 
 /// Đặt kiểu gõ.
-/// 0 = Telex, 1 = SimpleTelex, 2 = VNI, 3 = VIQR, 4 = MsVi
+/// 0 = Telex, 1 = SimpleTelex, 2 = VNI
 #[no_mangle]
 pub extern "C" fn p3bt_set_input_method(method: i32) {
     let im = match method {
         0 => InputMethod::Telex,
         1 => InputMethod::SimpleTelex,
         2 => InputMethod::Vni,
-        3 => InputMethod::Viqr,
-        4 => InputMethod::MsVi,
         _ => return,
     };
     with_engine(|engine| engine.set_input_method(im));
@@ -328,7 +326,7 @@ pub unsafe extern "C" fn p3bt_engine_feed_context(
 }
 
 /// Đặt kiểu gõ cho instance engine cụ thể.
-/// 0 = Telex, 1 = SimpleTelex, 2 = VNI, 3 = VIQR, 4 = MsVi
+/// 0 = Telex, 1 = SimpleTelex, 2 = VNI
 /// # Safety
 /// `engine` phải là con trỏ hợp lệ từ `p3bt_engine_new`.
 #[no_mangle]
@@ -340,8 +338,6 @@ pub unsafe extern "C" fn p3bt_engine_set_input_method(engine: *mut P3btEngine, m
         0 => InputMethod::Telex,
         1 => InputMethod::SimpleTelex,
         2 => InputMethod::Vni,
-        3 => InputMethod::Viqr,
-        4 => InputMethod::MsVi,
         _ => return,
     };
     (*engine).set_input_method(im);
