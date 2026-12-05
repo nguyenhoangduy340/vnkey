@@ -41,7 +41,7 @@ Implement `phong-3-bao-tap-macos` as a lightweight, pure-AppKit Apple Silicon (`
 - [x] All 4 AppKit windows, menu bar interactions, OSD toast, and Accessibility prompt mirror `phong-3-bao-tap-windows` v4
 
 ### Phase 4: Packaging, CI/CD & Documentation
-- [ ] Task 10: Add `package_dmg.sh` (`arm64` `.app`, `strip -x`, ad-hoc `codesign`, `.dmg`) & `macos-latest` CI job in `build.yml`
+- [x] Task 10: Add `package_dmg.sh` (`arm64` `.app`, `strip -x`, ad-hoc `codesign`, `.dmg`) & `macos-latest` CI job in `build.yml`
 - [ ] Task 11: Update `README.md` with macOS Apple Silicon install, Accessibility setup, and build instructions
 
 ### Checkpoint: Complete

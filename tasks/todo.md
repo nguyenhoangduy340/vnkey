@@ -191,8 +191,8 @@ Source plan: [tasks/plan.md](./plan.md) | Source spec: [SPEC.md](../SPEC.md)
 ## Task 10: Add `package_dmg.sh` & GitHub Actions `macos-latest` CI job
 **Description:** Create `phong-3-bao-tap-macos/scripts/package_dmg.sh` (builds `libphong_3_bao_tap_engine.a` for `aarch64-apple-darwin` with size `--config` flags, runs `swift build -c release --arch arm64 -Xswiftc -Osize -Xlinker -dead_strip`, assembles `Phong 3 Bao Tap.app`, runs `strip -x`, ad-hoc signs with `codesign --force --deep --sign -`, verifies `codesign --verify --deep --strict`, creates `Phong-3-Bao-Tap-macOS-arm64.dmg` via `hdiutil create` with `/Applications` symlink, and prints binary/DMG sizes) and update `.github/workflows/build.yml` (`macos` job on `macos-latest` + `release` `needs: [windows, macos]`).
 **Acceptance criteria:**
-- [ ] `package_dmg.sh` outputs an `arm64`-only `Phong 3 Bao Tap.app` inside `Phong-3-Bao-Tap-macOS-arm64.dmg` that passes `codesign --verify --deep --strict`.
-- [ ] `.github/workflows/build.yml` runs `cargo test`, `cargo clippy -- -D warnings`, `swift test`, and `package_dmg.sh` on `macos-latest`, uploads the `.dmg` artifact, and includes it in `release` (`SHA256SUMS.txt`).
+- [x] `package_dmg.sh` outputs an `arm64`-only `Phong 3 Bao Tap.app` inside `Phong-3-Bao-Tap-macOS-arm64.dmg` that passes `codesign --verify --deep --strict`.
+- [x] `.github/workflows/build.yml` runs `cargo test`, `cargo clippy -- -D warnings`, `swift test`, and `package_dmg.sh` on `macos-latest`, uploads the `.dmg` artifact, and includes it in `release` (`SHA256SUMS.txt`).
 **Verification:**
 - [ ] CI `macos` job passes on `macos-latest` (or workflow syntax + script verified)
 - [ ] `cargo test` & `cargo clippy` still pass locally on Windows

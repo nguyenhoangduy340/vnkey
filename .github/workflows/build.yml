@@ -101,10 +101,57 @@ jobs:
           name: ede-fonts
           path: ede-fonts.zip
 
+  # ===== macOS (Apple Silicon) =====
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust (aarch64-apple-darwin)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+
+      - name: Cache cargo and SwiftPM
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            phong-3-bao-tap-engine/target
+            phong-3-bao-tap-macos/.build
+          key: macos-arm64-${{ hashFiles('**/Cargo.lock', 'phong-3-bao-tap-macos/Package.swift') }}
+
+      - name: Run Engine Clippy and tests
+        run: |
+          cargo clippy --manifest-path phong-3-bao-tap-engine/Cargo.toml --all-targets -- -D warnings
+          cargo test --manifest-path phong-3-bao-tap-engine/Cargo.toml --all-targets
+
+      - name: Build Engine staticlib (arm64) & run Swift tests
+        run: |
+          cargo build --release --target aarch64-apple-darwin \
+            --config 'profile.release.opt-level="s"' \
+            --config 'profile.release.lto=true' \
+            --config 'profile.release.strip="debuginfo"' \
+            --manifest-path phong-3-bao-tap-engine/Cargo.toml
+          swift test --package-path phong-3-bao-tap-macos
+
+      - name: Package macOS Apple Silicon DMG
+        run: |
+          chmod +x phong-3-bao-tap-macos/scripts/package_dmg.sh
+          ./phong-3-bao-tap-macos/scripts/package_dmg.sh
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: phong-3-bao-tap-macos
+          path: |
+            phong-3-bao-tap-macos/dist/Phong-3-Bao-Tap-macOS-arm64.dmg
+
   # ===== Create GitHub Release =====
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [windows]
+    needs: [windows, macos]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -118,6 +165,7 @@ jobs:
         run: |
           mkdir release
           cp artifacts/phong-3-bao-tap-windows/phong-3-bao-tap.exe release/ || true
+          cp artifacts/phong-3-bao-tap-macos/*.dmg release/ || true
           cp artifacts/phong-3-bao-tap-windows-vt/virustotal.txt release/ || true
           cp artifacts/ede-fonts/*.zip release/ || true
           ls -lh release/
