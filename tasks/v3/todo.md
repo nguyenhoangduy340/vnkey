@@ -84,21 +84,21 @@ Source spec: [SPEC.md](SPEC.md) | Plan: [plan.md](plan.md)
 ### Task 5: Native Win32 `Chuyển mã` Dialog (`converter.rs`)
 **Description:** Replace the WebView2 UI in `phong-3-bao-tap-windows/src/converter.rs` with a compact vertical-stacked native Win32 dialog (`Nguồn` & `Đích` `COMBOBOX`es + `⇄` swap button, multiline `EDIT` text box with `WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL`, `Chuyển văn bản` / `Chuyển clipboard` / `Đóng` buttons, and status `STATIC`). Keep `convert_clipboard()`, `CONV_SETTINGS`, `do_convert`, and clipboard helpers intact, and add unit tests for charset conversion / swap helpers.
 **Acceptance criteria:**
-- [ ] `converter.rs` contains zero HTML/CSS/SVG/JS/WebView2 dependencies and destroys its `HWND`/GDI resources on close.
-- [ ] Changing `Nguồn`/`Đích`, swapping, converting multiline text, and converting clipboard preserve `CONV_SETTINGS` and `config::save()`.
-- [ ] Unit tests verify `do_convert` across representative charsets and same-charset guard behavior.
+- [x] `converter.rs` contains zero HTML/CSS/SVG/JS/WebView2 dependencies and destroys its `HWND`/GDI resources on close.
+- [x] Changing `Nguồn`/`Đích`, swapping, converting multiline text, and converting clipboard preserve `CONV_SETTINGS` and `config::save()`.
+- [x] Unit tests verify `do_convert` across representative charsets and same-charset guard behavior.
 **Verification:**
-- [ ] Tests pass: `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml`
-- [ ] Clippy passes: `cargo clippy --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets -- -D warnings`
+- [x] Tests pass: `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml`
+- [x] Clippy passes: `cargo clippy --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets -- -D warnings`
 **Dependencies:** Task 1
 **Files likely touched:**
 - `phong-3-bao-tap-windows/src/converter.rs`
 **Estimated scope:** S (1 file)
 
 ### Checkpoint 2: Core Tool Dialogs
-- [ ] `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml` passes (default and `--features debug_hook`)
-- [ ] `cargo clippy --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets -- -D warnings` passes with 0 warnings
-- [ ] Config, `Gõ tắt`, `Loại trừ`, and `Chuyển mã` all operate via native Win32 controls
+- [x] `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml` passes (default and `--features debug_hook`)
+- [x] `cargo clippy --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets -- -D warnings` passes with 0 warnings
+- [x] Config, `Gõ tắt`, `Loại trừ`, and `Chuyển mã` all operate via native Win32 controls
 
 ---
 

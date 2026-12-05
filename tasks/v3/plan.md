@@ -57,10 +57,10 @@ Detailed acceptance criteria, verification commands, dependencies, and file list
 ### Phase 2: Core Tool Dialogs (`Gõ tắt`, `Loại trừ`, `Chuyển mã`)
 - [x] Task 3: Replace `Gõ tắt` WebView2 dialog with native Win32 `SysListView32` + `EDIT` dialog (`gui.rs`) and enable hook Vietnamese typing with macro suppression (`hook.rs`, `send.rs`)
 - [x] Task 4: Replace `Loại trừ` WebView2 dialog with native Win32 dialog (`blacklist.rs`)
-- [ ] Task 5: Replace `Chuyển mã` WebView2 dialog with native Win32 dialog (`converter.rs`)
+- [x] Task 5: Replace `Chuyển mã` WebView2 dialog with native Win32 dialog (`converter.rs`)
 
 ### Checkpoint 2: Core Tool Dialogs
-- [ ] All `gui.rs`, `hook.rs`, `blacklist.rs`, and `converter.rs` tests pass; `cargo clippy --all-targets` builds cleanly across default and `--features debug_hook`
+- [x] All `gui.rs`, `hook.rs`, `blacklist.rs`, and `converter.rs` tests pass; `cargo clippy --all-targets` builds cleanly across default and `--features debug_hook`
 
 ### Phase 3: Remaining Dialogs & WebView2 Removal
 - [ ] Task 6: Replace `Gán phím` WebView2 dialog with native Win32 dialog (`hotkey.rs`) and hook capture pause (`hook.rs`)
