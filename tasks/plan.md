@@ -16,7 +16,7 @@ Implement `phong-3-bao-tap-macos` as a lightweight, pure-AppKit Apple Silicon (`
 ## Task List
 
 ### Phase 1: Engine FFI & C Bridge Foundation
-- [ ] Task 1: Harden `MacroTable::to_json()` escaping & add macro/EVKey C FFI exports
+- [x] Task 1: Harden `MacroTable::to_json()` escaping & add macro/EVKey C FFI exports
 - [ ] Task 2: Add C bridge header, SwiftPM manifest (`P3BTMacCore` + `P3BTMac`) & `EngineBridge`
 
 ### Checkpoint: Engine & FFI Bridge

@@ -9,13 +9,13 @@ Source plan: [tasks/plan.md](./plan.md) | Source spec: [SPEC.md](../SPEC.md)
 ## Task 1: Harden `MacroTable::to_json()` escaping & add macro/EVKey C FFI exports
 **Description:** Update `MacroTable::to_json()` to escape `\t`, `\r`, and ASCII control bytes `< 0x20`, and add the missing C FFI functions in `phong-3-bao-tap-engine/src/ffi.rs` (`p3bt_engine_macro_count`, `p3bt_engine_add_macro_validated`, `p3bt_engine_macros_json`, `p3bt_engine_import_evkey_bytes` with dry-run/commit + `P3btEvkeyImportStats`, and `p3bt_engine_export_evkey_macros`) with unit tests.
 **Acceptance criteria:**
-- [ ] `MacroTable::to_json()` produces valid JSON for values containing `\t`, `\r`, `\n`, `"`, `\`, and control chars `< 0x20`.
-- [ ] All 5 new `extern "C"` functions validate null pointers, handle UTF-8 and UTF-16 LE/BE BOM raw bytes safely without panicking, and document `# Safety`.
-- [ ] `phong-3-bao-tap-windows` continues to build and pass all tests with zero new warnings.
+- [x] `MacroTable::to_json()` produces valid JSON for values containing `\t`, `\r`, `\n`, `"`, `\`, and control chars `< 0x20`.
+- [x] All 5 new `extern "C"` functions validate null pointers, handle UTF-8 and UTF-16 LE/BE BOM raw bytes safely without panicking, and document `# Safety`.
+- [x] `phong-3-bao-tap-windows` continues to build and pass all tests with zero new warnings.
 **Verification:**
-- [ ] Tests pass: `cargo test --manifest-path phong-3-bao-tap-engine/Cargo.toml --all-targets`
-- [ ] Lint passes: `cargo clippy --manifest-path phong-3-bao-tap-engine/Cargo.toml --all-targets -- -D warnings`
-- [ ] Windows untouched: `cargo test --manifest-path phong-3-bao-tap-windows/Cargo.toml --all-targets`
+- [x] Tests pass: `cargo test --manifest-path phong-3-bao-tap-engine/Cargo.toml --all-targets`
+- [x] Lint passes: `cargo clippy --manifest-path phong-3-bao-tap-engine/Cargo.toml --all-targets -- -D warnings`
+- [x] Windows untouched: `cargo test --manifest-path phong-3-bao-tap-windows/Cargo.toml --all-targets`
 **Dependencies:** None
 **Files likely touched:**
 - `phong-3-bao-tap-engine/src/macro_table.rs`

@@ -13,6 +13,7 @@ use std::sync::Mutex;
 use crate::engine::Engine;
 use crate::input::InputMethod;
 use crate::charset::{self, Charset};
+use crate::macro_table::{decode_evkey_bytes, EvkeyImportStats, MacroTable};
 
 static ENGINE: Mutex<Option<Engine>> = Mutex::new(None);
 
@@ -471,13 +472,185 @@ pub unsafe extern "C" fn p3bt_engine_save_macros(
     }
 }
 
-/// Giải phóng chuỗi trả về từ p3bt_engine_save_macros.
+/// Giải phóng chuỗi trả về từ p3bt_engine_save_macros / p3bt_engine_macros_json / p3bt_engine_export_evkey_macros.
 /// # Safety
-/// `s` phải là con trỏ từ p3bt_engine_save_macros, hoặc null.
+/// `s` phải là con trỏ từ FFI trả về `*mut c_char`, hoặc null.
 #[no_mangle]
 pub unsafe extern "C" fn p3bt_engine_free_string(s: *mut c_char) {
     if !s.is_null() {
         drop(CString::from_raw(s));
+    }
+}
+
+/// Thống kê khi nhập bảng gõ tắt định dạng EVKey (`key||value`).
+#[repr(C)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct P3btEvkeyImportStats {
+    pub imported: usize,
+    pub overwritten_duplicates: usize,
+    pub skipped_malformed: usize,
+    pub skipped_invalid_key: usize,
+    pub dropped_capacity_limit: usize,
+    pub dropped_key_too_long: usize,
+}
+
+impl From<EvkeyImportStats> for P3btEvkeyImportStats {
+    fn from(s: EvkeyImportStats) -> Self {
+        Self {
+            imported: s.imported,
+            overwritten_duplicates: s.overwritten_duplicates,
+            skipped_malformed: s.skipped_malformed,
+            skipped_invalid_key: s.skipped_invalid_key,
+            dropped_capacity_limit: s.dropped_capacity_limit,
+            dropped_key_too_long: s.dropped_key_too_long,
+        }
+    }
+}
+
+unsafe fn write_c_err(err_buf: *mut u8, err_len: usize, msg: &str) {
+    if err_buf.is_null() || err_len == 0 {
+        return;
+    }
+    let max_bytes = err_len - 1;
+    let mut cut = msg.len().min(max_bytes);
+    while cut > 0 && !msg.is_char_boundary(cut) {
+        cut -= 1;
+    }
+    if cut > 0 {
+        ptr::copy_nonoverlapping(msg.as_ptr(), err_buf, cut);
+    }
+    *err_buf.add(cut) = 0;
+}
+
+/// Số lượng mục macro hiện có trên instance. Trả 0 nếu `engine` null.
+/// # Safety
+/// `engine` phải là con trỏ hợp lệ từ `p3bt_engine_new`, hoặc null.
+#[no_mangle]
+pub unsafe extern "C" fn p3bt_engine_macro_count(engine: *mut P3btEngine) -> usize {
+    if engine.is_null() {
+        return 0;
+    }
+    (*engine).macro_table.len()
+}
+
+/// Thêm hoặc cập nhật macro có kiểm tra hợp lệ. Trả 1 nếu thành công, 0 nếu lỗi (ghi vào `err_buf`).
+/// # Safety
+/// `engine` phải hợp lệ; `key`/`value` là chuỗi C hợp lệ; `err_buf` (nếu khác null) có ít nhất `err_len` byte.
+#[no_mangle]
+pub unsafe extern "C" fn p3bt_engine_add_macro_validated(
+    engine: *mut P3btEngine,
+    key: *const c_char,
+    value: *const c_char,
+    err_buf: *mut u8,
+    err_len: usize,
+) -> i32 {
+    if engine.is_null() || key.is_null() || value.is_null() {
+        write_c_err(err_buf, err_len, "Tham số không hợp lệ.");
+        return 0;
+    }
+    let Ok(key_str) = CStr::from_ptr(key).to_str() else {
+        write_c_err(err_buf, err_len, "Từ viết tắt không phải UTF-8 hợp lệ.");
+        return 0;
+    };
+    let Ok(value_str) = CStr::from_ptr(value).to_str() else {
+        write_c_err(err_buf, err_len, "Nội dung thay thế không phải UTF-8 hợp lệ.");
+        return 0;
+    };
+    match (*engine).macro_table.add_validated(key_str, value_str) {
+        Ok(_) => {
+            (*engine).reset();
+            1
+        }
+        Err(msg) => {
+            write_c_err(err_buf, err_len, msg);
+            0
+        }
+    }
+}
+
+/// Xuất danh sách macro dưới dạng JSON array (`[{"key":...,"value":...}]`).
+/// Caller phải giải phóng bằng `p3bt_engine_free_string`.
+/// # Safety
+/// `engine` phải là con trỏ hợp lệ từ `p3bt_engine_new`, hoặc null.
+#[no_mangle]
+pub unsafe extern "C" fn p3bt_engine_macros_json(engine: *mut P3btEngine) -> *mut c_char {
+    if engine.is_null() {
+        return ptr::null_mut();
+    }
+    let json = (*engine).macro_table.to_json();
+    match CString::new(json) {
+        Ok(cs) => cs.into_raw(),
+        Err(_) => ptr::null_mut(),
+    }
+}
+
+/// Giải mã và nhập bảng macro định dạng EVKey (`key||value`) từ raw bytes (hỗ trợ UTF-8 và UTF-16 LE/BE BOM).
+/// Khi `commit == 0`, chỉ kiểm tra và điền `stats_out` (dry-run preview) mà không thay đổi `engine`.
+/// Trả 1 nếu có ít nhất 1 mục hợp lệ, 0 nếu lỗi hoặc rỗng (ghi thông báo vào `err_buf`).
+/// # Safety
+/// `engine` phải hợp lệ; `bytes` (khi `len > 0`) phải trỏ tới vùng nhớ đọc được ít nhất `len` byte.
+#[no_mangle]
+pub unsafe extern "C" fn p3bt_engine_import_evkey_bytes(
+    engine: *mut P3btEngine,
+    bytes: *const u8,
+    len: usize,
+    commit: i32,
+    stats_out: *mut P3btEvkeyImportStats,
+    err_buf: *mut u8,
+    err_len: usize,
+) -> i32 {
+    if engine.is_null() || (len > 0 && bytes.is_null()) {
+        write_c_err(err_buf, err_len, "Tham số tệp EVKey không hợp lệ.");
+        return 0;
+    }
+    let slice = if len == 0 {
+        &[]
+    } else {
+        std::slice::from_raw_parts(bytes, len)
+    };
+    let text = match decode_evkey_bytes(slice) {
+        Ok(t) => t,
+        Err(err) => {
+            write_c_err(err_buf, err_len, &err);
+            return 0;
+        }
+    };
+    let mut temp = MacroTable::new();
+    let stats = temp.load_from_evkey(&text);
+    if temp.is_empty() {
+        write_c_err(
+            err_buf,
+            err_len,
+            "Không tìm thấy mục gõ tắt hợp lệ nào (định dạng: key||value).",
+        );
+        return 0;
+    }
+    if !stats_out.is_null() {
+        *stats_out = stats.into();
+    }
+    if commit != 0 {
+        (*engine).macro_table = temp;
+        (*engine).reset();
+    }
+    1
+}
+
+/// Xuất bảng macro định dạng EVKey (`key||value`), tùy chọn kèm dòng đánh dấu Unicode.
+/// Caller phải giải phóng bằng `p3bt_engine_free_string`.
+/// # Safety
+/// `engine` phải là con trỏ hợp lệ từ `p3bt_engine_new`, hoặc null.
+#[no_mangle]
+pub unsafe extern "C" fn p3bt_engine_export_evkey_macros(
+    engine: *mut P3btEngine,
+    with_header: i32,
+) -> *mut c_char {
+    if engine.is_null() {
+        return ptr::null_mut();
+    }
+    let text = (*engine).macro_table.to_evkey_text(with_header != 0);
+    match CString::new(text) {
+        Ok(cs) => cs.into_raw(),
+        Err(_) => ptr::null_mut(),
     }
 }
 
@@ -555,5 +728,121 @@ pub unsafe extern "C" fn p3bt_charset_to_utf8(
             0
         }
         Err(_) => -1,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::ffi::CString;
+
+    #[test]
+    fn test_ffi_macro_validated_json_count_and_evkey_roundtrip() {
+        unsafe {
+            assert_eq!(p3bt_engine_macro_count(ptr::null_mut()), 0);
+            assert!(p3bt_engine_macros_json(ptr::null_mut()).is_null());
+            assert!(p3bt_engine_export_evkey_macros(ptr::null_mut(), 1).is_null());
+
+            let engine = p3bt_engine_new();
+            assert!(!engine.is_null());
+            assert_eq!(p3bt_engine_macro_count(engine), 0);
+
+            let mut err_buf = [0u8; 256];
+            let bad_key = CString::new("a b").unwrap();
+            let ok_val = CString::new("hello").unwrap();
+            assert_eq!(
+                p3bt_engine_add_macro_validated(
+                    engine,
+                    bad_key.as_ptr(),
+                    ok_val.as_ptr(),
+                    err_buf.as_mut_ptr(),
+                    err_buf.len()
+                ),
+                0
+            );
+            let err_msg = CStr::from_ptr(err_buf.as_ptr() as *const c_char).to_str().unwrap();
+            assert!(!err_msg.is_empty());
+
+            let key = CString::new("bc").unwrap();
+            let val = CString::new("báo\tcáo").unwrap();
+            assert_eq!(
+                p3bt_engine_add_macro_validated(
+                    engine,
+                    key.as_ptr(),
+                    val.as_ptr(),
+                    err_buf.as_mut_ptr(),
+                    err_buf.len()
+                ),
+                1
+            );
+            assert_eq!(p3bt_engine_macro_count(engine), 1);
+
+            let json_ptr = p3bt_engine_macros_json(engine);
+            assert!(!json_ptr.is_null());
+            let json = CStr::from_ptr(json_ptr).to_str().unwrap();
+            assert_eq!(json, r#"[{"key":"bc","value":"báo\tcáo"}]"#);
+            p3bt_engine_free_string(json_ptr);
+
+            // Dry-run import UTF-16 LE BOM must not mutate existing table
+            let evkey_utf16: Vec<u8> = std::iter::once(0xFFu8)
+                .chain(std::iter::once(0xFEu8))
+                .chain("t2||Thứ hai\nvn||Việt Nam\n".encode_utf16().flat_map(|u| u.to_le_bytes()))
+                .collect();
+            let mut stats = P3btEvkeyImportStats::default();
+            assert_eq!(
+                p3bt_engine_import_evkey_bytes(
+                    engine,
+                    evkey_utf16.as_ptr(),
+                    evkey_utf16.len(),
+                    0,
+                    &mut stats,
+                    err_buf.as_mut_ptr(),
+                    err_buf.len()
+                ),
+                1
+            );
+            assert_eq!(stats.imported, 2);
+            assert_eq!(p3bt_engine_macro_count(engine), 1);
+
+            // Commit import
+            assert_eq!(
+                p3bt_engine_import_evkey_bytes(
+                    engine,
+                    evkey_utf16.as_ptr(),
+                    evkey_utf16.len(),
+                    1,
+                    &mut stats,
+                    err_buf.as_mut_ptr(),
+                    err_buf.len()
+                ),
+                1
+            );
+            assert_eq!(p3bt_engine_macro_count(engine), 2);
+
+            // Empty import must fail without wiping existing macros
+            let empty_evkey = b"# comment\n   \n";
+            assert_eq!(
+                p3bt_engine_import_evkey_bytes(
+                    engine,
+                    empty_evkey.as_ptr(),
+                    empty_evkey.len(),
+                    1,
+                    &mut stats,
+                    err_buf.as_mut_ptr(),
+                    err_buf.len()
+                ),
+                0
+            );
+            assert_eq!(p3bt_engine_macro_count(engine), 2);
+
+            let exported_ptr = p3bt_engine_export_evkey_macros(engine, 1);
+            assert!(!exported_ptr.is_null());
+            let exported = CStr::from_ptr(exported_ptr).to_str().unwrap();
+            assert!(exported.contains("t2||Thứ hai"));
+            assert!(exported.contains("vn||Việt Nam"));
+            p3bt_engine_free_string(exported_ptr);
+
+            p3bt_engine_free(engine);
+        }
     }
 }

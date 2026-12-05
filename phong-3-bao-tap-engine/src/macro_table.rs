@@ -334,23 +334,9 @@ impl MacroTable {
                 result.push(',');
             }
             result.push_str("{\"key\":\"");
-            for ch in entry.key.chars() {
-                match ch {
-                    '"' => result.push_str("\\\""),
-                    '\\' => result.push_str("\\\\"),
-                    '\n' => result.push_str("\\n"),
-                    _ => result.push(ch),
-                }
-            }
+            push_json_escaped(&mut result, &entry.key);
             result.push_str("\",\"value\":\"");
-            for ch in entry.value.chars() {
-                match ch {
-                    '"' => result.push_str("\\\""),
-                    '\\' => result.push_str("\\\\"),
-                    '\n' => result.push_str("\\n"),
-                    _ => result.push(ch),
-                }
-            }
+            push_json_escaped(&mut result, &entry.value);
             result.push_str("\"}");
         }
         result.push(']');
@@ -392,8 +378,41 @@ impl MacroTable {
     }
 }
 
+/// Ghi chuỗi đã thoát ký tự JSON hợp lệ (kể cả `\t`, `\r`, và ký tự điều khiển `< 0x20`).
+fn push_json_escaped(out: &mut String, s: &str) {
+    use std::fmt::Write as _;
+    for ch in s.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            '\x08' => out.push_str("\\b"),
+            '\x0C' => out.push_str("\\f"),
+            c if (c as u32) < 0x20 => {
+                let _ = write!(out, "\\u{:04x}", c as u32);
+            }
+            c => out.push(c),
+        }
+    }
+}
+
 impl Default for MacroTable {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_to_json_escapes_tabs_cr_and_control_chars() {
+        let mut table = MacroTable::new();
+        table.add("k1", "a\tb\"c\\d\x01e");
+        let json = table.to_json();
+        assert_eq!(json, r#"[{"key":"k1","value":"a\tb\"c\\d\u0001e"}]"#);
     }
 }
