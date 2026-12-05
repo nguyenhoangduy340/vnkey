@@ -64,11 +64,12 @@ public final class MenuBarController: NSObject {
             showContextMenu()
             return
         }
+        // Windows parity (tray.rs): every left click toggles; a double-click toggles again
+        // (net zero change from the first click) and opens Config.
+        toggleMode()
         if event.clickCount >= 2 {
             onOpenSettings()
-            return
         }
-        toggleMode()
     }
 
     private func toggleMode() {

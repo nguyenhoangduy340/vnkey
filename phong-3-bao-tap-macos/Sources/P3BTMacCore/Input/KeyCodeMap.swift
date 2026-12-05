@@ -90,13 +90,9 @@ public enum KeyCodeMap {
     public static func extractPrintableAscii(from event: CGEvent) -> UInt32? {
         var length = 0
         var u0: UniChar = 0
-        var u1: UniChar = 0
-        var u2: UniChar = 0
-        var u3: UniChar = 0
         withUnsafeMutablePointer(to: &u0) { ptr in
             event.keyboardGetUnicodeString(maxStringLength: 1, actualStringLength: &length, unicodeString: ptr)
         }
-        _ = (u1, u2, u3)
         guard length == 1, u0 >= 0x20, u0 <= 0x7E else { return nil }
         return UInt32(u0)
     }

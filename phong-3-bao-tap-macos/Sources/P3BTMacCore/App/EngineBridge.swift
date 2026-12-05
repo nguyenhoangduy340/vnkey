@@ -3,7 +3,6 @@ import Foundation
 
 public enum AppConstants {
     public static let version = "1.0.3"
-    public static let maxMacroEntries = 2048
     public static let maxEvkeyImportBytes = 4 * 1024 * 1024
     public static let injectedEventTag: Int64 = 0x5033_4254 // "P3BT"
 }

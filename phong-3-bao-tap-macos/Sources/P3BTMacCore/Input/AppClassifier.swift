@@ -153,17 +153,17 @@ public final class AppClassifier {
             queue: nil
         ) { [weak self] note in
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-            self?.update(bundleId: app?.bundleIdentifier ?? "")
+            self?.update(bundleId: app?.bundleIdentifier ?? "", name: app?.localizedName ?? "")
         }
     }
 
     public func refreshFromFrontmost() {
-        let bundleId = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
-        update(bundleId: bundleId)
+        let app = NSWorkspace.shared.frontmostApplication
+        update(bundleId: app?.bundleIdentifier ?? "", name: app?.localizedName ?? "")
     }
 
-    public func update(bundleId: String) {
-        let classified = classify(bundleId: bundleId)
+    public func update(bundleId: String, name: String = "") {
+        let classified = classify(bundleId: bundleId, name: name)
         lock.lock()
         cachedQuirks = classified
         lock.unlock()
@@ -177,12 +177,14 @@ public final class AppClassifier {
         return AppQuirks()
     }
 
-    public func classify(bundleId: String) -> AppQuirks {
+    /// Blacklist entries may be a bundle identifier or the app's display name (SPEC.md §7).
+    public func classify(bundleId: String, name: String = "") -> AppQuirks {
         let lower = bundleId.lowercased()
         let isSelf = !lower.isEmpty && lower == selfBundleId
         let isVm = Self.vmBundleIds.contains(lower)
             || Self.vmBundlePrefixes.contains(where: { lower.hasPrefix($0) })
-        let isBlacklisted = !lower.isEmpty && (blacklist.tryContains(lower) ?? false)
+        let isBlacklisted = (!lower.isEmpty && (blacklist.tryContains(lower) ?? false))
+            || (!name.isEmpty && (blacklist.tryContains(name) ?? false))
         let useBreakChar = Self.breakCharBrowserIds.contains(lower)
         let forcePlain = isSelf || Self.plainDeleteBundleIds.contains(lower)
         return AppQuirks(

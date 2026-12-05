@@ -36,8 +36,8 @@ final class EngineBridgeTests: XCTestCase {
         XCTAssertEqual(typeWord(bridge, "ww"), "w")
         XCTAssertEqual(typeWord(bridge, "[a]"), "[a]")
 
-        // auto_non_vn_restore == false: non-Vietnamese words stay as typed without auto-restore
-        XCTAssertEqual(typeWord(bridge, "tesst"), "tét")
+        // Double tone key reverts the tone ("ss" -> plain "s"), verified against the Rust engine.
+        XCTAssertEqual(typeWord(bridge, "tesst"), "test")
     }
 
     func testTelexVniBackspaceAndSoftReset() {

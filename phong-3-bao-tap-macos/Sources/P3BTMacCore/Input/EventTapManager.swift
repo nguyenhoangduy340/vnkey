@@ -280,11 +280,13 @@ public final class EventTapManager {
             return Unmanaged.passUnretained(event)
         }
 
-        if res.backspaces > 0 || !res.bytes.isEmpty {
-            let (backs, payload) = engine.prepareOutput(res, charsetId: effectiveCharset)
-            let isUtf8 = effectiveCharset == 0 || effectiveCharset == 1
-            injector.sendOutput(backspaces: backs, payload: payload, isUtf8: isUtf8, quirks: quirks)
+        // Windows parity (hook.rs): only swallow the original key when we actually inject output.
+        guard res.backspaces > 0 || !res.bytes.isEmpty else {
+            return Unmanaged.passUnretained(event)
         }
+        let (backs, payload) = engine.prepareOutput(res, charsetId: effectiveCharset)
+        let isUtf8 = effectiveCharset == 0 || effectiveCharset == 1
+        injector.sendOutput(backspaces: backs, payload: payload, isUtf8: isUtf8, quirks: quirks)
         return blockKey(keyCode)
     }
 

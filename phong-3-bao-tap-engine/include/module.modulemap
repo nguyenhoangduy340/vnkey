@@ -1,4 +1,0 @@
-module CP3btEngine {
-    header "p3bt_engine.h"
-    export *
-}

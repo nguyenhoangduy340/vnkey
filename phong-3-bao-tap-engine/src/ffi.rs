@@ -600,8 +600,14 @@ pub unsafe extern "C" fn p3bt_engine_import_evkey_bytes(
     err_len: usize,
 ) -> i32 {
     if engine.is_null() || (len > 0 && bytes.is_null()) {
+        if !stats_out.is_null() {
+            *stats_out = P3btEvkeyImportStats::default();
+        }
         write_c_err(err_buf, err_len, "Tham số tệp EVKey không hợp lệ.");
         return 0;
+    }
+    if !stats_out.is_null() {
+        *stats_out = P3btEvkeyImportStats::default();
     }
     let slice = if len == 0 {
         &[]

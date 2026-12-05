@@ -29,6 +29,10 @@ let package = Package(
             path: "Sources/P3BTMacCore",
             linkerSettings: [
                 .unsafeFlags(["-L\(engineLibDir)", "-lphong_3_bao_tap_engine"]),
+                // Rust std on Apple targets may need these (see `--print native-static-libs`).
+                .linkedLibrary("iconv"),
+                .linkedFramework("Security"),
+                .linkedFramework("CoreFoundation"),
                 .linkedFramework("AppKit"),
                 .linkedFramework("Carbon"),
                 .linkedFramework("CoreGraphics"),

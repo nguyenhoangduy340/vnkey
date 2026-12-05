@@ -138,7 +138,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, EventTapDelegat
             onOpenHotkeys: { [weak self] in self?.openHotkeysWindow() },
             onOpenMacros: { [weak self] in self?.openMacrosWindow() },
             onQuit: { NSApp.terminate(nil) },
-            onClose: { [weak self] in self?.settingsController = nil }
+            onClose: { [weak self] in DispatchQueue.main.async { self?.settingsController = nil } }
         )
         settingsController = vc
         vc.showAndFocus()
@@ -152,7 +152,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, EventTapDelegat
         let vc = MacrosWindowController(
             engine: engine,
             configStore: configStore,
-            onClose: { [weak self] in self?.macrosController = nil }
+            onClose: { [weak self] in DispatchQueue.main.async { self?.macrosController = nil } }
         )
         macrosController = vc
         vc.showAndFocus()
@@ -167,7 +167,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, EventTapDelegat
             blacklist: blacklist,
             configStore: configStore,
             appClassifier: appClassifier,
-            onClose: { [weak self] in self?.blacklistController = nil }
+            onClose: { [weak self] in DispatchQueue.main.async { self?.blacklistController = nil } }
         )
         blacklistController = vc
         vc.showAndFocus()
@@ -181,7 +181,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, EventTapDelegat
         let vc = HotkeysWindowController(
             hotkeys: hotkeys,
             configStore: configStore,
-            onClose: { [weak self] in self?.hotkeysController = nil }
+            onClose: { [weak self] in DispatchQueue.main.async { self?.hotkeysController = nil } }
         )
         hotkeysController = vc
         vc.showAndFocus()

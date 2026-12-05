@@ -365,7 +365,7 @@ public final class ConfigStore {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let tmp = dir.appendingPathComponent(".\(url.lastPathComponent).\(ProcessInfo.processInfo.processIdentifier).\(UUID().uuidString).tmp")
         do {
-            try data.write(to: tmp, options: .noFileProtection)
+            try data.write(to: tmp)
             if let fh = try? FileHandle(forWritingTo: tmp) {
                 try? fh.synchronize()
                 try? fh.close()

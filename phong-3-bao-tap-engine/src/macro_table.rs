@@ -344,38 +344,73 @@ impl MacroTable {
     }
 
     /// Tải macro từ JSON array: [{"key":"bc","value":"báo cáo"}, ...]
+    /// Đối xứng với `to_json` (hỗ trợ `\" \\ \/ \n \r \t \b \f \uXXXX`).
     pub fn load_from_json(&mut self, json: &str) {
         self.clear();
-        // Trích xuất từng object {key, value} đơn giản
         let mut pos = 0;
-        let bytes = json.as_bytes();
-        while pos < bytes.len() {
-            // Tìm "key":"
-            if let Some(k_start) = json[pos..].find("\"key\":\"") {
-                let k_start = pos + k_start + 7; // bỏ "key":"
-                if let Some(k_end) = json[k_start..].find('"') {
-                    let key = &json[k_start..k_start + k_end];
-                    let after_key = k_start + k_end;
-                    // Tìm "value":"
-                    if let Some(v_start) = json[after_key..].find("\"value\":\"") {
-                        let v_start = after_key + v_start + 9;
-                        if let Some(v_end) = json[v_start..].find('"') {
-                            let value = &json[v_start..v_start + v_end];
-                            if !key.is_empty() && !value.is_empty() {
-                                // Unescape
-                                let key = key.replace("\\\"", "\"").replace("\\n", "\n").replace("\\\\", "\\");
-                                let value = value.replace("\\\"", "\"").replace("\\n", "\n").replace("\\\\", "\\");
-                                self.add(&key, &value);
-                            }
-                            pos = v_start + v_end + 1;
-                            continue;
-                        }
+        while pos < json.len() {
+            let Some(k_off) = json[pos..].find("\"key\":\"") else { break };
+            let k_start = pos + k_off + 7;
+            let Some(k_len) = find_unescaped_quote(&json[k_start..]) else { break };
+            let key = json_unescape(&json[k_start..k_start + k_len]);
+            let after_key = k_start + k_len;
+            let Some(v_off) = json[after_key..].find("\"value\":\"") else { break };
+            let v_start = after_key + v_off + 9;
+            let Some(v_len) = find_unescaped_quote(&json[v_start..]) else { break };
+            let value = json_unescape(&json[v_start..v_start + v_len]);
+            if !key.is_empty() && !value.is_empty() {
+                self.add(&key, &value);
+            }
+            pos = v_start + v_len + 1;
+        }
+    }
+}
+
+/// Vị trí dấu `"` đầu tiên không bị thoát bằng `\`.
+fn find_unescaped_quote(s: &str) -> Option<usize> {
+    let mut escaped = false;
+    for (i, b) in s.bytes().enumerate() {
+        if escaped {
+            escaped = false;
+        } else if b == b'\\' {
+            escaped = true;
+        } else if b == b'"' {
+            return Some(i);
+        }
+    }
+    None
+}
+
+/// Giải mã chuỗi JSON đã thoát ký tự (ngược với `push_json_escaped`).
+fn json_unescape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        match chars.next() {
+            Some('n') => out.push('\n'),
+            Some('r') => out.push('\r'),
+            Some('t') => out.push('\t'),
+            Some('b') => out.push('\x08'),
+            Some('f') => out.push('\x0C'),
+            Some('u') => {
+                let hex: String = chars.by_ref().take(4).collect();
+                match u32::from_str_radix(&hex, 16).ok().and_then(char::from_u32) {
+                    Some(ch) => out.push(ch),
+                    None => {
+                        out.push_str("\\u");
+                        out.push_str(&hex);
                     }
                 }
             }
-            break;
+            Some(other) => out.push(other), // \" \\ \/
+            None => out.push('\\'),
         }
     }
+    out
 }
 
 /// Ghi chuỗi đã thoát ký tự JSON hợp lệ (kể cả `\t`, `\r`, và ký tự điều khiển `< 0x20`).
@@ -407,6 +442,19 @@ impl Default for MacroTable {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_to_json_load_from_json_round_trip() {
+        let mut table = MacroTable::new();
+        table.add("k1", "a\tb\"c\\d\x01e");
+        table.add("k2", "b\u{e1}o c\u{e1}o");
+        let json = table.to_json();
+        let mut back = MacroTable::new();
+        back.load_from_json(&json);
+        assert_eq!(back.len(), 2);
+        assert_eq!(back.lookup("k1"), Some("a\tb\"c\\d\x01e"));
+        assert_eq!(back.lookup("k2"), Some("b\u{e1}o c\u{e1}o"));
+    }
 
     #[test]
     fn test_to_json_escapes_tabs_cr_and_control_chars() {

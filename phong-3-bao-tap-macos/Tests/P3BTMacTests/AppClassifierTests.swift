@@ -28,5 +28,9 @@ final class AppClassifierTests: XCTestCase {
 
         let blQuirks = classifier.classify(bundleId: "com.example.app")
         XCTAssertTrue(blQuirks.isBlacklisted)
+
+        XCTAssertTrue(blacklist.add("My Editor"))
+        XCTAssertTrue(classifier.classify(bundleId: "com.other.editor", name: "my editor").isBlacklisted)
+        XCTAssertFalse(classifier.classify(bundleId: "com.other.editor", name: "Other").isBlacklisted)
     }
 }
