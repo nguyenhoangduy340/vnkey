@@ -27,12 +27,12 @@ Source plan: [tasks/plan.md](./plan.md) | Source spec: [SPEC.md](../SPEC.md)
 ## Task 2: Add C bridge header, SwiftPM manifest (`P3BTMacCore` + `P3BTMac`) & `EngineBridge`
 **Description:** Create `phong-3-bao-tap-engine/include/p3bt_engine.h` and `module.modulemap`, scaffold `phong-3-bao-tap-macos/Package.swift` (with `CP3btEngine`, `P3BTMacCore`, `P3BTMac`, `P3BTMacTests` linking `libphong_3_bao_tap_engine.a`) and `Resources/Info.plist` (`LSUIElement = true`), and implement `EngineBridge.swift` + `EngineBridgeTests.swift` (explicitly setting `auto_restore: 0`, `SimpleTelex`, `16 KiB` reusable buffer, `tryProcess`, `backspace`, `reset`, `softReset`, macros, and charset conversion).
 **Acceptance criteria:**
-- [ ] `p3bt_engine.h` declares every `p3bt_engine_*` and `p3bt_charset_*` symbol used by Swift with matching C types.
-- [ ] `EngineBridge` initializes `auto_non_vn_restore = false`, `input_method = 1`, `viet_mode = true`, and reuses a pre-allocated `16 KiB` buffer.
-- [ ] `EngineBridgeTests` covers `w -> ư`, `ww -> w`, `auto_non_vn_restore == false`, backspace, soft-reset, macro expansion, and legacy charsets.
+- [x] `p3bt_engine.h` declares every `p3bt_engine_*` and `p3bt_charset_*` symbol used by Swift with matching C types.
+- [x] `EngineBridge` initializes `auto_non_vn_restore = false`, `input_method = 1`, `viet_mode = true`, and reuses a pre-allocated `16 KiB` buffer.
+- [x] `EngineBridgeTests` covers `w -> ư`, `ww -> w`, `auto_non_vn_restore == false`, backspace, soft-reset, macro expansion, and legacy charsets.
 **Verification:**
 - [ ] Verified on `macos-latest` CI / Mac: `swift test --package-path phong-3-bao-tap-macos --filter EngineBridgeTests`
-- [ ] Header symbol cross-check against `phong-3-bao-tap-engine/src/ffi.rs`
+- [x] Header symbol cross-check against `phong-3-bao-tap-engine/src/ffi.rs`
 **Dependencies:** Task 1
 **Files likely touched:**
 - `phong-3-bao-tap-engine/include/p3bt_engine.h`
@@ -46,8 +46,8 @@ Source plan: [tasks/plan.md](./plan.md) | Source spec: [SPEC.md](../SPEC.md)
 ---
 
 ## Checkpoint: Engine & FFI Bridge
-- [ ] `cargo test` and `cargo clippy -- -D warnings` pass on `phong-3-bao-tap-engine` and `phong-3-bao-tap-windows`
-- [ ] `p3bt_engine.h` matches `ffi.rs` 1-to-1 and `EngineBridge.swift` compiles cleanly in CI
+- [x] `cargo test` and `cargo clippy -- -D warnings` pass on `phong-3-bao-tap-engine` and `phong-3-bao-tap-windows`
+- [ ] `p3bt_engine.h` matches `ffi.rs` 1-to-1 and `EngineBridge.swift` compiles cleanly in CI (header cross-checked; Swift CI runs in Phase 4)
 
 ---
 

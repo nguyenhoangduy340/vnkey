@@ -1,0 +1,4 @@
+module CP3btEngine {
+    umbrella header "CP3btEngine.h"
+    export *
+}

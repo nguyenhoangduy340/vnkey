@@ -17,11 +17,11 @@ Implement `phong-3-bao-tap-macos` as a lightweight, pure-AppKit Apple Silicon (`
 
 ### Phase 1: Engine FFI & C Bridge Foundation
 - [x] Task 1: Harden `MacroTable::to_json()` escaping & add macro/EVKey C FFI exports
-- [ ] Task 2: Add C bridge header, SwiftPM manifest (`P3BTMacCore` + `P3BTMac`) & `EngineBridge`
+- [x] Task 2: Add C bridge header, SwiftPM manifest (`P3BTMacCore` + `P3BTMac`) & `EngineBridge`
 
 ### Checkpoint: Engine & FFI Bridge
-- [ ] Rust unit tests and `cargo clippy -- -D warnings` pass on `phong-3-bao-tap-engine` (and `phong-3-bao-tap-windows` remains clean)
-- [ ] C header symbols match `ffi.rs` exports 1-to-1
+- [x] Rust unit tests and `cargo clippy -- -D warnings` pass on `phong-3-bao-tap-engine` (and `phong-3-bao-tap-windows` remains clean)
+- [x] C header symbols match `ffi.rs` exports 1-to-1
 
 ### Phase 2: Core State, Input Routing & Injection
 - [ ] Task 3: Implement `ConfigStore` (with legacy migration) & `AppClassifier` (VM/RDP, quirks, blacklist)
