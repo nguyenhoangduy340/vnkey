@@ -11,14 +11,14 @@ Source plan: [tasks/v4/plan.md](./plan.md) | Source spec: [tasks/v4/SPEC.md](./S
 **Description:** Move the shared charset catalog (`CS_IDS`, `CS_NAMES`, `try_cs_name`, `cs_index`, `cs_value`, dropping unused `cs_name`) into `charset/mod.rs` and the input-method catalog (`IM_NAMES`, `im_name`) into `input.rs`, relocate their unit tests, remove the five `p3bt_app_charset_*` exports from `ffi.rs` and `pub mod app_charset;` from `lib.rs`, and delete `phong-3-bao-tap-engine/src/app_charset.rs` and the `ede-fonts/` directory.
 
 **Acceptance criteria:**
-- [ ] `CS_IDS`, `CS_NAMES`, `try_cs_name`, `cs_index`, `cs_value` (with `Charset::Viqr = 10` and `Charset::Utf8Viqr = 11` intact) and unit test live in `phong-3-bao-tap-engine/src/charset/mod.rs`, and `IM_NAMES`, `im_name` and unit test live in `phong-3-bao-tap-engine/src/input.rs`.
-- [ ] `phong-3-bao-tap-engine/src/ffi.rs` no longer exports `p3bt_app_charset_from_json`, `p3bt_app_charset_to_json`, `p3bt_app_charset_free_string`, `p3bt_app_charset_update`, or `p3bt_app_charset_get_current`.
-- [ ] `phong-3-bao-tap-engine/src/app_charset.rs` and `ede-fonts/` are deleted, and `pub mod app_charset;` is removed from `phong-3-bao-tap-engine/src/lib.rs`.
+- [x] `CS_IDS`, `CS_NAMES`, `try_cs_name`, `cs_index`, `cs_value` (with `Charset::Viqr = 10` and `Charset::Utf8Viqr = 11` intact) and unit test live in `phong-3-bao-tap-engine/src/charset/mod.rs`, and `IM_NAMES`, `im_name` and unit test live in `phong-3-bao-tap-engine/src/input.rs`.
+- [x] `phong-3-bao-tap-engine/src/ffi.rs` no longer exports `p3bt_app_charset_from_json`, `p3bt_app_charset_to_json`, `p3bt_app_charset_free_string`, `p3bt_app_charset_update`, or `p3bt_app_charset_get_current`.
+- [x] `phong-3-bao-tap-engine/src/app_charset.rs` and `ede-fonts/` are deleted, and `pub mod app_charset;` is removed from `phong-3-bao-tap-engine/src/lib.rs`.
 
 **Verification:**
-- [ ] Tests pass: `cargo test --manifest-path phong-3-bao-tap-engine\Cargo.toml --all-targets`
-- [ ] Lint passes: `cargo clippy --manifest-path phong-3-bao-tap-engine\Cargo.toml --all-targets -- -D warnings`
-- [ ] Manual check: Confirm `ede-fonts/` and `phong-3-bao-tap-engine/src/app_charset.rs` no longer exist on disk.
+- [x] Tests pass: `cargo test --manifest-path phong-3-bao-tap-engine\Cargo.toml --all-targets`
+- [x] Lint passes: `cargo clippy --manifest-path phong-3-bao-tap-engine\Cargo.toml --all-targets -- -D warnings`
+- [x] Manual check: Confirm `ede-fonts/` and `phong-3-bao-tap-engine/src/app_charset.rs` no longer exist on disk.
 
 **Dependencies:** None
 

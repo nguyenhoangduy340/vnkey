@@ -47,7 +47,7 @@ Task 1 (Relocate CS_*/IM_* + delete engine app_charset.rs & ede-fonts/)
 See [tasks/v4/todo.md](./todo.md) for detailed acceptance criteria, exact files touched, dependencies, and verification commands.
 
 ### Phase 1: Engine Crate (`phong-3-bao-tap-engine`) & Asset Cleanup
-- [ ] Task 1: Relocate shared `CS_*`/`IM_*` catalogs and remove engine `app_charset` & `ede-fonts/`
+- [x] Task 1: Relocate shared `CS_*`/`IM_*` catalogs and remove engine `app_charset` & `ede-fonts/`
 - [ ] Task 2: Remove `ede_mode` (`Tiếng Tây Nguyên`) from engine and FFI
 - [ ] Task 3: Remove `Viqr`/`MsVi` input methods and default engine to `SimpleTelex` with `TelexW`
 

@@ -905,6 +905,28 @@ fn hex_digit_value(b: u8) -> u8 {
     }
 }
 
+// ---------- Danh mục bảng mã hiển thị UI ----------
+
+pub const CS_IDS: [i32; 12] = [0, 1, 2, 3, 5, 10, 20, 21, 22, 25, 40, 43];
+pub const CS_NAMES: [&str; 12] = [
+    "Unicode", "UTF-8", "NCR Decimal", "NCR Hex", "CP-1258",
+    "VIQR", "TCVN3 (ABC)", "VPS", "VISCII", "VNU", "VNI Windows", "VNI Mac",
+];
+
+pub fn try_cs_name(id: i32) -> Option<&'static str> {
+    CS_IDS.iter().zip(CS_NAMES.iter())
+        .find(|(&cid, _)| cid == id)
+        .map(|(_, name)| *name)
+}
+
+pub fn cs_index(id: i32) -> usize {
+    CS_IDS.iter().position(|&v| v == id).unwrap_or(1)
+}
+
+pub fn cs_value(idx: usize) -> i32 {
+    CS_IDS.get(idx).copied().unwrap_or(1)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -918,5 +940,18 @@ mod tests {
         for bad in [-1, 7, 12, 30, 99, i32::MAX] {
             assert_eq!(Charset::from_id(bad), None);
         }
+    }
+
+    #[test]
+    fn test_try_cs_name_and_index() {
+        for (idx, (&id, &expected)) in CS_IDS.iter().zip(CS_NAMES.iter()).enumerate() {
+            assert_eq!(try_cs_name(id), Some(expected));
+            assert_eq!(cs_index(id), idx);
+            assert_eq!(cs_value(idx), id);
+        }
+        assert_eq!(try_cs_name(-1), None);
+        assert_eq!(try_cs_name(99), None);
+        assert_eq!(cs_index(99), 1);
+        assert_eq!(cs_value(99), 1);
     }
 }

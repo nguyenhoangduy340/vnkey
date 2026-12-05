@@ -281,3 +281,24 @@ impl Default for InputProcessor {
         Self::new()
     }
 }
+
+pub const IM_NAMES: [&str; 5] = ["Telex", "Simple Telex", "VNI", "VIQR", "MS Vietnamese"];
+
+pub fn im_name(id: i32) -> Option<&'static str> {
+    IM_NAMES.get(usize::try_from(id).ok()?).copied()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_im_name() {
+        assert_eq!(IM_NAMES.len(), 5);
+        for (idx, &expected) in IM_NAMES.iter().enumerate() {
+            assert_eq!(im_name(idx as i32), Some(expected));
+        }
+        assert_eq!(im_name(-1), None);
+        assert_eq!(im_name(5), None);
+    }
+}
