@@ -173,6 +173,12 @@ unsafe extern "system" fn ll_keyboard_proc(
         return call_next(code, wparam, lparam);
     }
 
+    // Tạm dừng xử lý phím khi hộp thoại `Gán phím` đang chờ người dùng nhấn tổ hợp phím mới.
+    if should_bypass_for_capture(crate::hotkey::is_capturing()) {
+        CTRL_SHIFT_PENDING.store(false, Ordering::Relaxed);
+        return call_next(code, wparam, lparam);
+    }
+
     // Log phím không phải của mình để debug
     crate::dlog_hook_event!(kb.vkCode, kb.scanCode, kb.flags.0, kb.dwExtraInfo, kb.time,
         "INCOMING wparam=0x{:X}", wparam.0);
@@ -731,6 +737,10 @@ unsafe extern "system" fn ll_mouse_proc(
     CallNextHookEx(get_mouse_hook(), code, wparam, lparam)
 }
 
+fn should_bypass_for_capture(capturing: bool) -> bool {
+    capturing
+}
+
 fn should_expand_trigger(
     vk: VIRTUAL_KEY,
     viet_mode: bool,
@@ -884,8 +894,15 @@ mod tests {
                 out
             );
         }
+        assert!(!state.macro_enabled || state.engine.options.macro_enabled);
         assert!(state.macro_enabled);
         state.sync_options();
         assert!(state.engine.options.macro_enabled);
+    }
+
+    #[test]
+    fn test_hotkey_capture_pause_gate() {
+        assert!(should_bypass_for_capture(true));
+        assert!(!should_bypass_for_capture(false));
     }
 }

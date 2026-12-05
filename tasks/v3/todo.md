@@ -107,12 +107,12 @@ Source spec: [SPEC.md](SPEC.md) | Plan: [plan.md](plan.md)
 ### Task 6: Native Win32 `Gán phím` Dialog (`hotkey.rs`) & Hook Capture Pause (`hook.rs`)
 **Description:** Replace the WebView2 UI in `phong-3-bao-tap-windows/src/hotkey.rs` with a compact vertical-stacked native Win32 dialog (`Chung` box for `Chuyển Việt/Anh` & `Chuyển mã Clipboard` with read-only hotkey display + `Gán` / `Xóa` buttons; `Phím tắt chuyển nhanh` box with `SysListView32` or `LISTBOX` + `Gán` / `Xóa` / `Thêm` row using `COMBOBOX` populated from `CS_IDS`/`CS_NAMES` & `IM_NAMES`; hint `STATIC` & `Đóng` button). Implement native Win32 key capture (`WM_KEYDOWN`/`WM_SYSKEYDOWN` checking `GetKeyState`/`GetAsyncKeyState` for Ctrl/Alt/Shift, `Esc` to cancel, ignoring bare modifiers) while setting an atomic `HOTKEY_CAPTURING` flag read early in `hook.rs::ll_keyboard_proc` so the global hook pauses during capture (and clears reliably on capture end, `Esc`, or `WM_DESTROY`). Remove the unused `js_code_to_vk` helper if dead, keep `register_hotkeys`/`unregister_hotkeys`/`hotkey_display_text`/`custom_hotkey_for_id` intact, and add unit tests for hotkey display/capture pause helpers.
 **Acceptance criteria:**
-- [ ] `hotkey.rs` contains zero HTML/CSS/SVG/JS/WebView2 dependencies and destroys its `HWND`/GDI resources on close.
-- [ ] `hook.rs::ll_keyboard_proc` passes keys through unmodified while `Gán phím` capture is active and automatically resumes when capture completes, cancels (`Esc`), or the window closes.
-- [ ] Capturing/clearing toggle, convert, and custom charset/IM hotkeys updates `HOTKEY_SETTINGS`, calls `reregister_hotkeys()`, and saves `config.json`; unit tests verify display formatting, duplicate detection, and capture-pause flag behavior.
+- [x] `hotkey.rs` contains zero HTML/CSS/SVG/JS/WebView2 dependencies and destroys its `HWND`/GDI resources on close.
+- [x] `hook.rs::ll_keyboard_proc` passes keys through unmodified while `Gán phím` capture is active and automatically resumes when capture completes, cancels (`Esc`), or the window closes.
+- [x] Capturing/clearing toggle, convert, and custom charset/IM hotkeys updates `HOTKEY_SETTINGS`, calls `reregister_hotkeys()`, and saves `config.json`; unit tests verify display formatting, duplicate detection, and capture-pause flag behavior.
 **Verification:**
-- [ ] Tests pass: `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml`
-- [ ] Clippy passes: `cargo clippy --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets -- -D warnings`
+- [x] Tests pass: `cargo test --manifest-path phong-3-bao-tap-windows\Cargo.toml`
+- [x] Clippy passes: `cargo clippy --manifest-path phong-3-bao-tap-windows\Cargo.toml --all-targets -- -D warnings`
 **Dependencies:** Task 1, Task 3
 **Files likely touched:**
 - `phong-3-bao-tap-windows/src/hotkey.rs`

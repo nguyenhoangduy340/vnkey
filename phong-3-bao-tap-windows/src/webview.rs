@@ -41,6 +41,7 @@ pub fn init_com_apartment() -> Option<ComAptGuard> {
 }
 
 /// Escape các ký tự HTML đặc biệt (`&`, `<`, `>`, `"`, `'`).
+#[allow(dead_code)] // Retained temporarily until webview.rs removal in Task 8.
 pub fn escape_html(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for ch in s.chars() {
