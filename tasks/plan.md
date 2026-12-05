@@ -25,7 +25,7 @@ Implement `phong-3-bao-tap-macos` as a lightweight, pure-AppKit Apple Silicon (`
 
 ### Phase 2: Core State, Input Routing & Injection
 - [x] Task 3: Implement `ConfigStore` (with legacy migration) & `AppClassifier` (VM/RDP, quirks, blacklist)
-- [ ] Task 4: Implement `KeyCodeMap` (canonical VK & stack `UniChar`) & `HotkeyMatcher`
+- [x] Task 4: Implement `KeyCodeMap` (canonical VK & stack `UniChar`) & `HotkeyMatcher`
 - [ ] Task 5: Implement `TextInjector` & `EventTapManager` (`.commonModes`, hotkeys, resets, triggers)
 
 ### Checkpoint: Core Input & Engine Pipeline

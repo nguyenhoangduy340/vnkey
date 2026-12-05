@@ -74,9 +74,9 @@ Source plan: [tasks/plan.md](./plan.md) | Source spec: [SPEC.md](../SPEC.md)
 ## Task 4: Implement `KeyCodeMap` (canonical VK & stack `UniChar`) & `HotkeyMatcher`
 **Description:** Implement `KeyCodeMap.swift` (bidirectional mapping between macOS `CGKeyCode` and canonical Windows-compatible VK IDs so `kVK_ANSI_A == 0` maps to `0x41` and `vk == 0` stays a safe unset sentinel, plus zero-alloc stack `[UniChar]` extraction) and `HotkeyMatcher.swift` (modifier-only `Ctrl+Shift` press+release state machine, custom toggle & `Cs`/`Im` hotkey matching, `Ctrl+`/`Option+`/`Shift+`/`Cmd+` formatting, and capture mode) plus unit tests.
 **Acceptance criteria:**
-- [ ] `kVK_ANSI_A` (`0x00`) maps to canonical `0x41` and never collides with `vk == 0` unset sentinel.
-- [ ] `HotkeyMatcher` triggers `Ctrl+Shift` on release only when no non-modifier key or mouse click occurred in between, and matches custom chords accurately.
-- [ ] Unit tests cover key mapping round-trips and hotkey state transitions.
+- [x] `kVK_ANSI_A` (`0x00`) maps to canonical `0x41` and never collides with `vk == 0` unset sentinel.
+- [x] `HotkeyMatcher` triggers `Ctrl+Shift` on release only when no non-modifier key or mouse click occurred in between, and matches custom chords accurately.
+- [x] Unit tests cover key mapping round-trips and hotkey state transitions.
 **Verification:**
 - [ ] Verified on `macos-latest` CI / Mac: `swift test --package-path phong-3-bao-tap-macos --filter "KeyCodeMapTests|HotkeyMatcherTests"`
 **Dependencies:** Task 2
