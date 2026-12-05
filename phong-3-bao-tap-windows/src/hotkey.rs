@@ -7,15 +7,11 @@ use std::sync::{LazyLock, Mutex};
 use phong_3_bao_tap_engine::app_charset::{CS_IDS, CS_NAMES, IM_NAMES, im_name, try_cs_name};
 use windows::Win32::Foundation::*;
 use windows::Win32::UI::Controls::{
-    LVCFMT_LEFT, LVCF_FMT, LVCF_TEXT, LVCF_WIDTH, LVCOLUMNW, LVIF_TEXT, LVITEMW,
-    LVM_DELETEALLITEMS, LVM_GETNEXTITEM, LVM_INSERTCOLUMNW, LVM_INSERTITEMW,
-    LVM_SETEXTENDEDLISTVIEWSTYLE, LVM_SETITEMTEXTW, LVNI_SELECTED, LVS_EX_FULLROWSELECT,
-    LVS_EX_GRIDLINES, LVS_REPORT, LVS_SHOWSELALWAYS, LVS_SINGLESEL, NMHDR, NM_DBLCLK,
-    WC_LISTVIEWW,
+    LVS_REPORT, LVS_SHOWSELALWAYS, LVS_SINGLESEL, NMHDR, NM_DBLCLK, WC_LISTVIEWW,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::{PCWSTR, PWSTR, w};
+use windows::core::{PCWSTR, w};
 
 // ── Cài đặt phím tắt (toàn cục) ────────────────────────────────────────────
 
@@ -321,22 +317,15 @@ fn custom_combo_entries() -> Vec<(HkKind, i32, String)> {
 
 // ── Cửa sổ Win32 ───────────────────────────────────────────────────────────
 
-pub fn open_hotkey_window() {
-    if ui_win32::focus_existing_window(&HK_HWND) {
-        return;
-    }
-    if HK_OPEN.swap(true, Ordering::SeqCst) {
-        return;
-    }
-    std::thread::spawn(|| {
-        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run_hotkey));
-        if let Err(e) = r {
-            eprintln!("[hotkey] panic: {e:?}");
-        }
+struct CaptureResetGuard;
+impl Drop for CaptureResetGuard {
+    fn drop(&mut self) {
         set_capturing(false);
-        HK_HWND.store(0, Ordering::SeqCst);
-        HK_OPEN.store(false, Ordering::Relaxed);
-    });
+    }
+}
+
+pub fn open_hotkey_window() {
+    ui_win32::spawn_singleton_window(&HK_OPEN, &HK_HWND, "hotkey", run_hotkey);
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -479,13 +468,7 @@ struct HotkeyWindowState {
 }
 
 fn set_hk_hint(state: &mut HotkeyWindowState, msg: &str, is_err: bool) {
-    use windows::Win32::Graphics::Gdi::InvalidateRect;
-    state.hint_is_err = is_err;
-    ui_win32::set_window_text(state.lbl_hint, msg);
-    // SAFETY: Forces `WM_CTLCOLORSTATIC` redraw for hint color update.
-    unsafe {
-        let _ = InvalidateRect(state.lbl_hint, None, true);
-    }
+    ui_win32::set_status_text(state.lbl_hint, &mut state.hint_is_err, msg, is_err);
 }
 
 fn refresh_hotkey_views(state: &HotkeyWindowState) {
@@ -521,86 +504,12 @@ fn refresh_hotkey_views(state: &HotkeyWindowState) {
 
     ui_win32::set_window_text(state.box_tog, &tog_txt);
     ui_win32::set_window_text(state.box_conv, &conv_txt);
-
-    let prev_sel = selected_custom_index(state.lv_custom);
-    // SAFETY: Updates `SysListView32` owned by this thread using null-terminated UTF-16 buffers.
+    // SAFETY: Forces immediate `WM_CTLCOLORSTATIC` redraw for capture highlight state.
     unsafe {
         let _ = InvalidateRect(state.box_tog, None, true);
         let _ = InvalidateRect(state.box_conv, None, true);
-        SendMessageW(state.lv_custom, WM_SETREDRAW, WPARAM(0), LPARAM(0));
-        SendMessageW(state.lv_custom, LVM_DELETEALLITEMS, WPARAM(0), LPARAM(0));
-
-        for (idx, (label, keys)) in rows.iter().enumerate() {
-            let mut lbl_w = ui_win32::to_wide_null(label);
-            let mut item = LVITEMW {
-                mask: LVIF_TEXT,
-                iItem: idx as i32,
-                iSubItem: 0,
-                pszText: PWSTR(lbl_w.as_mut_ptr()),
-                ..Default::default()
-            };
-            let inserted = SendMessageW(
-                state.lv_custom,
-                LVM_INSERTITEMW,
-                WPARAM(0),
-                LPARAM(&mut item as *mut LVITEMW as isize),
-            )
-            .0;
-            if inserted >= 0 {
-                let mut key_w = ui_win32::to_wide_null(keys);
-                let mut sub = LVITEMW {
-                    mask: LVIF_TEXT,
-                    iItem: inserted as i32,
-                    iSubItem: 1,
-                    pszText: PWSTR(key_w.as_mut_ptr()),
-                    ..Default::default()
-                };
-                SendMessageW(
-                    state.lv_custom,
-                    LVM_SETITEMTEXTW,
-                    WPARAM(inserted as usize),
-                    LPARAM(&mut sub as *mut LVITEMW as isize),
-                );
-            }
-        }
-
-        if let Some(sel) = prev_sel.filter(|&s| s < rows.len()) {
-            use windows::Win32::UI::Controls::{
-                LIST_VIEW_ITEM_STATE_FLAGS, LVIF_STATE, LVIS_FOCUSED, LVIS_SELECTED,
-                LVM_SETITEMSTATE,
-            };
-            let sel_flags = LIST_VIEW_ITEM_STATE_FLAGS(LVIS_SELECTED.0 | LVIS_FOCUSED.0);
-            let mut st = LVITEMW {
-                mask: LVIF_STATE,
-                stateMask: sel_flags,
-                state: sel_flags,
-                ..Default::default()
-            };
-            SendMessageW(
-                state.lv_custom,
-                LVM_SETITEMSTATE,
-                WPARAM(sel),
-                LPARAM(&mut st as *mut LVITEMW as isize),
-            );
-        }
-
-        SendMessageW(state.lv_custom, WM_SETREDRAW, WPARAM(1), LPARAM(0));
-        let _ = InvalidateRect(state.lv_custom, None, true);
     }
-}
-
-fn selected_custom_index(lv: HWND) -> Option<usize> {
-    // SAFETY: Queries selected item index on the `SysListView32` owned by this thread.
-    let idx = unsafe {
-        SendMessageW(
-            lv,
-            LVM_GETNEXTITEM,
-            WPARAM(usize::MAX),
-            LPARAM(LVNI_SELECTED as isize),
-        )
-        .0
-    };
-    if idx >= 0 { Some(idx as usize) } else { None }
+    ui_win32::populate_listview_2col(state.lv_custom, &rows, true);
 }
 
 fn start_capture(hwnd: HWND, state: &mut HotkeyWindowState, target: CaptureTarget) {
@@ -729,7 +638,7 @@ fn handle_add_custom(state: &mut HotkeyWindowState) {
 
 fn handle_remove_custom(state: &mut HotkeyWindowState) {
     cancel_capture(state, "");
-    let Some(idx) = selected_custom_index(state.lv_custom) else {
+    let Some(idx) = ui_win32::listview_selected_index(state.lv_custom) else {
         set_hk_hint(state, "Vui lòng chọn một mục để xóa.", true);
         return;
     };
@@ -756,7 +665,7 @@ fn handle_hotkey_command(hwnd: HWND, ctrl_id: u16, notify: u16, state: &mut Hotk
         ID_HK_BTN_CONV_SET => start_capture(hwnd, state, CaptureTarget::Convert),
         ID_HK_BTN_CONV_CLR => handle_clear_hotkey(state, false),
         ID_HK_BTN_CUST_SET => {
-            if let Some(idx) = selected_custom_index(state.lv_custom) {
+            if let Some(idx) = ui_win32::listview_selected_index(state.lv_custom) {
                 start_capture(hwnd, state, CaptureTarget::Custom(idx));
             } else {
                 set_hk_hint(state, "Vui lòng chọn một mục để gán phím.", true);
@@ -799,7 +708,7 @@ unsafe extern "system" fn hotkey_wnd_proc(
                 let hdr = &*(lparam.0 as *const NMHDR);
                 if hdr.idFrom as i32 == ID_HK_LV_CUSTOM && hdr.code == NM_DBLCLK {
                     if let Some(state) = ui_win32::borrow_user_data::<HotkeyWindowState>(hwnd) {
-                        if let Some(idx) = selected_custom_index(state.lv_custom) {
+                        if let Some(idx) = ui_win32::listview_selected_index(state.lv_custom) {
                             start_capture(hwnd, state, CaptureTarget::Custom(idx));
                         }
                     }
@@ -865,6 +774,7 @@ unsafe extern "system" fn hotkey_wnd_proc(
 fn run_hotkey() {
     const SS_CENTERIMAGE: u32 = 0x0200;
 
+    let _capture_guard = CaptureResetGuard;
     let _com = ui_win32::init_com_apartment();
     ui_win32::init_common_controls();
 
@@ -940,31 +850,7 @@ fn run_hotkey() {
 
     let col0_w = ui_win32::scale_px(210, dpi);
     let col1_w = (layout.lv_custom.w - col0_w - ui_win32::scale_px(22, dpi)).max(ui_win32::scale_px(100, dpi));
-    let mut col0_txt = ui_win32::to_wide_null("Chức năng");
-    let mut col1_txt = ui_win32::to_wide_null("Phím tắt");
-    // SAFETY: Configures extended styles and 2 report columns on `lv_custom`.
-    unsafe {
-        let ex_lv = (LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES) as isize;
-        SendMessageW(lv_custom, LVM_SETEXTENDEDLISTVIEWSTYLE, WPARAM(ex_lv as usize), LPARAM(ex_lv));
-
-        let mut c0 = LVCOLUMNW {
-            mask: LVCF_FMT | LVCF_WIDTH | LVCF_TEXT,
-            fmt: LVCFMT_LEFT,
-            cx: col0_w,
-            pszText: PWSTR(col0_txt.as_mut_ptr()),
-            ..Default::default()
-        };
-        SendMessageW(lv_custom, LVM_INSERTCOLUMNW, WPARAM(0), LPARAM(&mut c0 as *mut LVCOLUMNW as isize));
-
-        let mut c1 = LVCOLUMNW {
-            mask: LVCF_FMT | LVCF_WIDTH | LVCF_TEXT,
-            fmt: LVCFMT_LEFT,
-            cx: col1_w,
-            pszText: PWSTR(col1_txt.as_mut_ptr()),
-            ..Default::default()
-        };
-        SendMessageW(lv_custom, LVM_INSERTCOLUMNW, WPARAM(1), LPARAM(&mut c1 as *mut LVCOLUMNW as isize));
-    }
+    ui_win32::init_listview_2col(lv_custom, "Chức năng", col0_w, "Phím tắt", col1_w);
 
     ui_win32::create_child(hwnd, btn_class, "Gán phím", btn_style, WINDOW_EX_STYLE::default(), layout.btn_cust_set, ID_HK_BTN_CUST_SET, &font, hinstance);
     ui_win32::create_child(hwnd, btn_class, "Xóa mục", btn_style, WINDOW_EX_STYLE::default(), layout.btn_cust_del, ID_HK_BTN_CUST_DEL, &font, hinstance);
@@ -981,16 +867,11 @@ fn run_hotkey() {
         hinstance,
     );
     let combo_entries = custom_combo_entries();
-    // SAFETY: Populates `cb_add` with placeholder + sorted charset/IM entries.
-    unsafe {
-        let placeholder = ui_win32::to_wide_null("— Chọn bảng mã / kiểu gõ —");
-        SendMessageW(cb_add, CB_ADDSTRING, WPARAM(0), LPARAM(placeholder.as_ptr() as isize));
-        for (_, _, label) in &combo_entries {
-            let wlbl = ui_win32::to_wide_null(label);
-            SendMessageW(cb_add, CB_ADDSTRING, WPARAM(0), LPARAM(wlbl.as_ptr() as isize));
-        }
-        SendMessageW(cb_add, CB_SETCURSEL, WPARAM(0), LPARAM(0));
-    }
+    ui_win32::populate_combo(
+        cb_add,
+        std::iter::once("— Chọn bảng mã / kiểu gõ —").chain(combo_entries.iter().map(|(_, _, l)| l.as_str())),
+        0,
+    );
     ui_win32::create_child(hwnd, btn_class, "Thêm", btn_style, WINDOW_EX_STYLE::default(), layout.btn_add, ID_HK_BTN_ADD, &font, hinstance);
 
     let lbl_hint = ui_win32::create_child(hwnd, static_class, "", lbl_mid, WINDOW_EX_STYLE::default(), layout.lbl_hint, 0, &small_font, hinstance);

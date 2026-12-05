@@ -8,6 +8,7 @@ pub mod debug_log;
 mod gui;
 mod hook;
 mod hotkey;
+mod macro_gui;
 mod osd;
 mod tray;
 mod send;

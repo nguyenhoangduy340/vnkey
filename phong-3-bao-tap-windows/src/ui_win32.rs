@@ -1,25 +1,31 @@
 //! Shared native Win32 UI helpers (Common Controls v6, DPI, fonts, vertical stack layout).
 
-use std::sync::atomic::{AtomicIsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
 use std::sync::Once;
-use windows::core::{w, PCWSTR};
-use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, RECT, WPARAM};
+use windows::core::{w, PCWSTR, PWSTR};
+use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    CreateFontW, DeleteObject, GetDC, GetDeviceCaps, ReleaseDC, CLEARTYPE_QUALITY,
-    CLIP_DEFAULT_PRECIS, COLOR_BTNFACE, DEFAULT_CHARSET, DEFAULT_PITCH, FF_DONTCARE, FW_BOLD,
-    FW_NORMAL, HBRUSH, HFONT, LOGPIXELSY, OUT_DEFAULT_PRECIS,
+    CreateFontW, DeleteObject, GetDC, GetDeviceCaps, GetSysColor, GetSysColorBrush, InvalidateRect,
+    ReleaseDC, SetBkMode, SetTextColor, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, COLOR_BTNFACE,
+    COLOR_GRAYTEXT, DEFAULT_CHARSET, DEFAULT_PITCH, FF_DONTCARE, FW_BOLD, FW_NORMAL, HBRUSH, HDC,
+    HFONT, LOGPIXELSY, OUT_DEFAULT_PRECIS, TRANSPARENT,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Controls::{
     InitCommonControlsEx, ICC_LISTVIEW_CLASSES, ICC_STANDARD_CLASSES, INITCOMMONCONTROLSEX,
+    LIST_VIEW_ITEM_STATE_FLAGS, LVCFMT_LEFT, LVCF_FMT, LVCF_TEXT, LVCF_WIDTH, LVCOLUMNW,
+    LVIF_STATE, LVIF_TEXT, LVIS_FOCUSED, LVIS_SELECTED, LVITEMW, LVM_DELETEALLITEMS,
+    LVM_GETNEXTITEM, LVM_INSERTCOLUMNW, LVM_INSERTITEMW, LVM_SETEXTENDEDLISTVIEWSTYLE,
+    LVM_SETITEMSTATE, LVM_SETITEMTEXTW, LVNI_SELECTED, LVS_EX_FULLROWSELECT, LVS_EX_GRIDLINES,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    AdjustWindowRectEx, CreateWindowExW, GetMessageW, GetSystemMetrics, GetWindowLongPtrW,
-    GetWindowTextLengthW, GetWindowTextW, IsDialogMessageW, IsIconic, IsWindow, LoadCursorW,
-    LoadIconW, RegisterClassW, SendMessageW, SetForegroundWindow, SetWindowLongPtrW,
-    SetWindowTextW, ShowWindow, TranslateMessage, DispatchMessageW, CS_HREDRAW, CS_VREDRAW,
-    GWLP_USERDATA, IDC_ARROW, MSG, SM_CXSCREEN, SM_CYSCREEN, SW_RESTORE, WINDOW_EX_STYLE,
-    WINDOW_STYLE, WM_SETFONT, WNDCLASSW, WNDPROC,
+    AdjustWindowRectEx, CreateWindowExW, DispatchMessageW, GetMessageW, GetSystemMetrics,
+    GetWindowLongPtrW, GetWindowTextLengthW, GetWindowTextW, IsDialogMessageW, IsIconic,
+    IsWindow, LoadCursorW, LoadIconW, PostMessageW, RegisterClassW, SendMessageW,
+    SetForegroundWindow, SetWindowLongPtrW, SetWindowTextW, ShowWindow, TranslateMessage,
+    CB_ADDSTRING, CB_SETCURSEL, CS_HREDRAW, CS_VREDRAW, GWLP_USERDATA, IDC_ARROW, MSG,
+    SM_CXSCREEN, SM_CYSCREEN, SW_RESTORE, WINDOW_EX_STYLE, WINDOW_STYLE, WM_SETFONT,
+    WM_SETREDRAW, WNDCLASSW, WNDPROC,
 };
 
 static COMCTL_INIT: Once = Once::new();
@@ -470,6 +476,334 @@ pub fn run_message_loop(hwnd: HWND, use_is_dialog_msg: bool) {
     }
 }
 
+/// Win32 BGR `COLORREF` colors for status labels.
+pub const STATUS_ERR_COLOR: COLORREF = COLORREF(0x001C_2BC4);
+pub const STATUS_OK_COLOR: COLORREF = COLORREF(0x000F_7B0F);
+
+/// Focus an existing singleton window if alive, or spawn its background UI thread.
+pub fn spawn_singleton_window<F>(
+    open_flag: &'static AtomicBool,
+    hwnd_slot: &'static AtomicIsize,
+    tag: &'static str,
+    run: F,
+) where
+    F: FnOnce() + Send + 'static,
+{
+    if focus_existing_window(hwnd_slot) {
+        return;
+    }
+    if open_flag.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    std::thread::spawn(move || {
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run));
+        if let Err(e) = r {
+            eprintln!("[{tag}] panic: {e:?}");
+        }
+        hwnd_slot.store(0, Ordering::SeqCst);
+        open_flag.store(false, Ordering::Release);
+    });
+}
+
+/// Update a status `STATIC` label and trigger immediate `WM_CTLCOLORSTATIC` redraw.
+pub fn set_status_text(lbl: HWND, is_err_flag: &mut bool, msg: &str, is_err: bool) {
+    *is_err_flag = is_err;
+    set_window_text(lbl, msg);
+    // SAFETY: Forces `WM_CTLCOLORSTATIC` redraw so status color updates immediately.
+    unsafe {
+        let _ = InvalidateRect(lbl, None, true);
+    }
+}
+
+/// Paint a `STATIC` or read-only `EDIT` control with `color` on a transparent `COLOR_BTNFACE` background.
+pub fn paint_static_text(wparam: WPARAM, color: COLORREF) -> LRESULT {
+    let hdc = HDC(wparam.0 as *mut std::ffi::c_void);
+    // SAFETY: `hdc` comes from `WM_CTLCOLORSTATIC`; `GetSysColorBrush` returns a system-owned brush.
+    unsafe {
+        SetBkMode(hdc, TRANSPARENT);
+        SetTextColor(hdc, color);
+        LRESULT(GetSysColorBrush(COLOR_BTNFACE).0 as isize)
+    }
+}
+
+/// Paint a secondary/hint `STATIC` label using the system `COLOR_GRAYTEXT` foreground.
+pub fn paint_gray_static_text(wparam: WPARAM) -> LRESULT {
+    // SAFETY: `GetSysColor(COLOR_GRAYTEXT)` returns a valid `COLORREF` system color.
+    let color = COLORREF(unsafe { GetSysColor(COLOR_GRAYTEXT) });
+    paint_static_text(wparam, color)
+}
+
+/// Handle `WM_CTLCOLORSTATIC` for a dialog's status `STATIC` control (error red vs success green).
+pub fn handle_ctlcolor_status(
+    wparam: WPARAM,
+    lparam: LPARAM,
+    lbl_status: HWND,
+    is_err: bool,
+) -> Option<LRESULT> {
+    if HWND(lparam.0 as *mut std::ffi::c_void) != lbl_status {
+        return None;
+    }
+    let color = if is_err {
+        STATUS_ERR_COLOR
+    } else {
+        STATUS_OK_COLOR
+    };
+    Some(paint_static_text(wparam, color))
+}
+
+/// Configure a report-mode `SysListView32` with full-row select, gridlines, and two columns.
+pub fn init_listview_2col(
+    lv: HWND,
+    col0_title: &str,
+    col0_w: i32,
+    col1_title: &str,
+    col1_w: i32,
+) {
+    let mut col0_txt = to_wide_null(col0_title);
+    let mut col1_txt = to_wide_null(col1_title);
+    // SAFETY: `lv` is a valid `SysListView32` owned by this thread; column headers are null-terminated UTF-16.
+    unsafe {
+        let ex_lv = (LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES) as isize;
+        SendMessageW(
+            lv,
+            LVM_SETEXTENDEDLISTVIEWSTYLE,
+            WPARAM(ex_lv as usize),
+            LPARAM(ex_lv),
+        );
+
+        let mut c0 = LVCOLUMNW {
+            mask: LVCF_FMT | LVCF_WIDTH | LVCF_TEXT,
+            fmt: LVCFMT_LEFT,
+            cx: col0_w,
+            pszText: PWSTR(col0_txt.as_mut_ptr()),
+            ..Default::default()
+        };
+        SendMessageW(
+            lv,
+            LVM_INSERTCOLUMNW,
+            WPARAM(0),
+            LPARAM(&mut c0 as *mut LVCOLUMNW as isize),
+        );
+
+        let mut c1 = LVCOLUMNW {
+            mask: LVCF_FMT | LVCF_WIDTH | LVCF_TEXT,
+            fmt: LVCFMT_LEFT,
+            cx: col1_w,
+            pszText: PWSTR(col1_txt.as_mut_ptr()),
+            ..Default::default()
+        };
+        SendMessageW(
+            lv,
+            LVM_INSERTCOLUMNW,
+            WPARAM(1),
+            LPARAM(&mut c1 as *mut LVCOLUMNW as isize),
+        );
+    }
+}
+
+/// Replace all rows in a 2-column `SysListView32`, optionally preserving the selected row index.
+pub fn populate_listview_2col(lv: HWND, rows: &[(String, String)], preserve_sel: bool) {
+    let prev_sel = if preserve_sel {
+        listview_selected_index(lv)
+    } else {
+        None
+    };
+
+    // SAFETY: `lv` is owned by this thread; string buffers remain valid across each `SendMessageW`.
+    unsafe {
+        SendMessageW(lv, WM_SETREDRAW, WPARAM(0), LPARAM(0));
+        SendMessageW(lv, LVM_DELETEALLITEMS, WPARAM(0), LPARAM(0));
+
+        for (idx, (col0, col1)) in rows.iter().enumerate() {
+            let mut col0_w = to_wide_null(col0);
+            let mut item = LVITEMW {
+                mask: LVIF_TEXT,
+                iItem: idx as i32,
+                iSubItem: 0,
+                pszText: PWSTR(col0_w.as_mut_ptr()),
+                ..Default::default()
+            };
+            let inserted = SendMessageW(
+                lv,
+                LVM_INSERTITEMW,
+                WPARAM(0),
+                LPARAM(&mut item as *mut LVITEMW as isize),
+            )
+            .0;
+            if inserted >= 0 {
+                let mut col1_w = to_wide_null(col1);
+                let mut sub = LVITEMW {
+                    mask: LVIF_TEXT,
+                    iItem: inserted as i32,
+                    iSubItem: 1,
+                    pszText: PWSTR(col1_w.as_mut_ptr()),
+                    ..Default::default()
+                };
+                SendMessageW(
+                    lv,
+                    LVM_SETITEMTEXTW,
+                    WPARAM(inserted as usize),
+                    LPARAM(&mut sub as *mut LVITEMW as isize),
+                );
+            }
+        }
+
+        if let Some(sel) = prev_sel.filter(|&s| s < rows.len()) {
+            let sel_flags = LIST_VIEW_ITEM_STATE_FLAGS(LVIS_SELECTED.0 | LVIS_FOCUSED.0);
+            let mut st = LVITEMW {
+                mask: LVIF_STATE,
+                stateMask: sel_flags,
+                state: sel_flags,
+                ..Default::default()
+            };
+            SendMessageW(
+                lv,
+                LVM_SETITEMSTATE,
+                WPARAM(sel),
+                LPARAM(&mut st as *mut LVITEMW as isize),
+            );
+        }
+
+        SendMessageW(lv, WM_SETREDRAW, WPARAM(1), LPARAM(0));
+        let _ = InvalidateRect(lv, None, true);
+    }
+}
+
+/// Return the first selected row index in a `SysListView32`, if any.
+pub fn listview_selected_index(lv: HWND) -> Option<usize> {
+    // SAFETY: Queries the selected item index on the `SysListView32` owned by this thread.
+    let idx = unsafe {
+        SendMessageW(
+            lv,
+            LVM_GETNEXTITEM,
+            WPARAM(usize::MAX),
+            LPARAM(LVNI_SELECTED as isize),
+        )
+        .0
+    };
+    if idx >= 0 { Some(idx as usize) } else { None }
+}
+
+/// Populate a `COMBOBOX` with `items` and select `selected` (clamped if non-empty).
+pub fn populate_combo<S: AsRef<str>>(
+    cb: HWND,
+    items: impl IntoIterator<Item = S>,
+    selected: usize,
+) {
+    let mut count = 0usize;
+    for item in items {
+        let witem = to_wide_null(item.as_ref());
+        // SAFETY: `cb` is a valid `COMBOBOX` owned by this thread and `witem` is null-terminated UTF-16.
+        unsafe {
+            SendMessageW(cb, CB_ADDSTRING, WPARAM(0), LPARAM(witem.as_ptr() as isize));
+        }
+        count += 1;
+    }
+    if count > 0 {
+        let clamped = selected.min(count - 1);
+        // SAFETY: Selects a valid item index inside `cb`.
+        unsafe {
+            SendMessageW(cb, CB_SETCURSEL, WPARAM(clamped), LPARAM(0));
+        }
+    }
+}
+
+/// Testable guard checking whether a singleton dialog `HWND` is still open and valid.
+pub fn is_window_alive_with<F: FnOnce(isize) -> bool>(
+    is_open: bool,
+    owner_hwnd: isize,
+    is_window: F,
+) -> bool {
+    is_open && owner_hwnd != 0 && is_window(owner_hwnd)
+}
+
+/// Check whether `open_flag` is true and `owner_hwnd` is still a valid Win32 window.
+pub fn is_window_alive(open_flag: &AtomicBool, owner_hwnd: isize) -> bool {
+    is_window_alive_with(open_flag.load(Ordering::Acquire), owner_hwnd, |h| {
+        // SAFETY: `IsWindow` safely validates whether an arbitrary `HWND` is still alive.
+        unsafe { IsWindow(HWND(h as *mut std::ffi::c_void)).as_bool() }
+    })
+}
+
+/// Post a heap-allocated `Box<T>` payload via `PostMessageW`, reclaiming it immediately if the post fails.
+pub fn post_app_payload<T>(open_flag: &AtomicBool, owner_hwnd: isize, msg_id: u32, payload: T) {
+    if !is_window_alive(open_flag, owner_hwnd) {
+        return;
+    }
+    let raw = Box::into_raw(Box::new(payload));
+    // SAFETY: `owner_hwnd` was checked with `IsWindow`; on send failure we reclaim `raw` immediately.
+    let res = unsafe {
+        PostMessageW(
+            HWND(owner_hwnd as *mut std::ffi::c_void),
+            msg_id,
+            WPARAM(0),
+            LPARAM(raw as isize),
+        )
+    };
+    if res.is_err() {
+        // SAFETY: `PostMessageW` rejected ownership, so this thread still owns `raw` from `Box::into_raw`.
+        unsafe {
+            drop(Box::from_raw(raw));
+        }
+    }
+}
+
+/// Reclaim a `Box<T>` payload received in a `WM_APP` message's `lparam`.
+///
+/// # Safety
+/// `lparam` must be `0` or a non-null pointer produced by `Box::into_raw(Box::new(T))` for this message.
+pub unsafe fn take_app_payload<T>(lparam: LPARAM) -> Option<Box<T>> {
+    if lparam.0 == 0 {
+        None
+    } else {
+        // SAFETY: Caller guarantees `lparam.0` is a valid `Box::into_raw` pointer of type `T`.
+        Some(Box::from_raw(lparam.0 as *mut T))
+    }
+}
+
+struct PickBusyGuard(&'static AtomicBool);
+impl Drop for PickBusyGuard {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
+/// Status label target for [`start_cursor_exe_pick`].
+pub struct StatusTarget<'a> {
+    pub lbl: HWND,
+    pub is_err: &'a mut bool,
+}
+
+/// Wait 1.5 seconds on a worker thread, inspect the `.exe` under the cursor, and post `T` back to `owner_hwnd`.
+pub fn start_cursor_exe_pick<T, F>(
+    busy_flag: &'static AtomicBool,
+    open_flag: &'static AtomicBool,
+    owner_hwnd: isize,
+    msg_id: u32,
+    status: StatusTarget<'_>,
+    prompt_msg: &str,
+    process_exe: F,
+) where
+    T: Send + 'static,
+    F: FnOnce(Option<String>) -> T + Send + 'static,
+{
+    if busy_flag.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    set_status_text(status.lbl, status.is_err, prompt_msg, false);
+
+    std::thread::spawn(move || {
+        let _busy = PickBusyGuard(busy_flag);
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+        if !is_window_alive(open_flag, owner_hwnd) {
+            return;
+        }
+        let exe = crate::blacklist::get_exe_under_cursor();
+        let payload = process_exe(exe);
+        post_app_payload(open_flag, owner_hwnd, msg_id, payload);
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -545,5 +879,19 @@ mod tests {
         assert!(!font.handle().is_invalid());
         assert_ne!(font.wparam().0, 0);
         let _com = init_com_apartment();
+    }
+
+    #[test]
+    fn test_window_alive_with_guard() {
+        assert!(!is_window_alive_with(false, 123, |_| true));
+        assert!(!is_window_alive_with(true, 0, |_| true));
+        assert!(!is_window_alive_with(true, 123, |_| false));
+        assert!(is_window_alive_with(true, 123, |h| h == 123));
+    }
+
+    #[test]
+    fn test_bgr_color_constants() {
+        assert_eq!(STATUS_ERR_COLOR.0, 0x001C_2BC4);
+        assert_eq!(STATUS_OK_COLOR.0, 0x000F_7B0F);
     }
 }

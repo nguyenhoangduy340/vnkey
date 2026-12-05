@@ -381,7 +381,7 @@ pub fn handle_menu_command(hwnd: HWND, id: u16) {
         }
         IDM_MACROTBL => {
             drop(guard);
-            crate::gui::open_macro_window();
+            crate::macro_gui::open_macro_window();
         }
         IDM_EXIT => unsafe {
             PostQuitMessage(0);

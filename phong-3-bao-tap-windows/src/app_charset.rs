@@ -12,15 +12,10 @@ pub use phong_3_bao_tap_engine::app_charset::{
 
 use phong_3_bao_tap_engine::app_charset::CS_IDS;
 use windows::Win32::Foundation::*;
-use windows::Win32::UI::Controls::{
-    LVCFMT_LEFT, LVCF_FMT, LVCF_TEXT, LVCF_WIDTH, LVCOLUMNW, LVIF_TEXT, LVITEMW,
-    LVM_DELETEALLITEMS, LVM_GETNEXTITEM, LVM_INSERTCOLUMNW, LVM_INSERTITEMW,
-    LVM_SETEXTENDEDLISTVIEWSTYLE, LVM_SETITEMTEXTW, LVNI_SELECTED, LVS_EX_FULLROWSELECT,
-    LVS_EX_GRIDLINES, LVS_REPORT, LVS_SHOWSELALWAYS, LVS_SINGLESEL, WC_LISTVIEWW,
-};
+use windows::Win32::UI::Controls::{LVS_REPORT, LVS_SHOWSELALWAYS, LVS_SINGLESEL, WC_LISTVIEWW};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus, VK_RETURN};
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::{PCWSTR, PWSTR, w};
+use windows::core::{PCWSTR, w};
 
 /// Cập nhật charset override khi chuyển app (gọi từ hook khi foreground thay đổi).
 pub fn update_app_charset() {
@@ -68,42 +63,12 @@ fn remove_app_charset_by_index(
     map.remove(&key).map(|cs| (key, cs))
 }
 
-fn is_app_charset_window_alive_with<F: FnOnce(isize) -> bool>(
-    ac_open: bool,
-    owner_hwnd: isize,
-    is_window: F,
-) -> bool {
-    ac_open && owner_hwnd != 0 && is_window(owner_hwnd)
-}
-
-// ── Cửa sổ Win32 ───────────────────────────────────────────────────────────
-
 static AC_OPEN: AtomicBool = AtomicBool::new(false);
 static AC_HWND: AtomicIsize = AtomicIsize::new(0);
 static AC_PICK_BUSY: AtomicBool = AtomicBool::new(false);
 
-fn is_app_charset_window_alive(owner_hwnd: isize) -> bool {
-    is_app_charset_window_alive_with(AC_OPEN.load(Ordering::Acquire), owner_hwnd, |h| {
-        // SAFETY: `IsWindow` safely validates whether `HWND` is still alive.
-        unsafe { IsWindow(HWND(h as *mut std::ffi::c_void)).as_bool() }
-    })
-}
-
 pub fn open_app_charset_window() {
-    if ui_win32::focus_existing_window(&AC_HWND) {
-        return;
-    }
-    if AC_OPEN.swap(true, Ordering::SeqCst) {
-        return;
-    }
-    std::thread::spawn(|| {
-        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run_app_charset));
-        if let Err(e) = r {
-            eprintln!("[appcs] panic: {e:?}");
-        }
-        AC_HWND.store(0, Ordering::SeqCst);
-        AC_OPEN.store(false, Ordering::Relaxed);
-    });
+    ui_win32::spawn_singleton_window(&AC_OPEN, &AC_HWND, "appcs", run_app_charset);
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -218,101 +183,32 @@ struct AppCharsetWindowState {
 }
 
 fn set_ac_status(state: &mut AppCharsetWindowState, msg: &str, is_err: bool) {
-    use windows::Win32::Graphics::Gdi::InvalidateRect;
-    state.status_is_err = is_err;
-    ui_win32::set_window_text(state.lbl_status, msg);
-    // SAFETY: Forces `WM_CTLCOLORSTATIC` redraw for status color change.
-    unsafe {
-        let _ = InvalidateRect(state.lbl_status, None, true);
-    }
+    ui_win32::set_status_text(state.lbl_status, &mut state.status_is_err, msg, is_err);
 }
 
 fn refresh_app_charset_list(lv_apps: HWND) {
-    use windows::Win32::Graphics::Gdi::InvalidateRect;
-
-    let rows = {
+    let rows: Vec<(String, String)> = {
         let map = APP_CHARSETS.lock().unwrap_or_else(|e| e.into_inner());
         sorted_app_charset_rows(&map)
+            .into_iter()
+            .map(|(exe, _cs, name)| (exe, name.to_string()))
+            .collect()
     };
-
-    // SAFETY: Populates `SysListView32` owned by this thread using null-terminated UTF-16 buffers.
-    unsafe {
-        SendMessageW(lv_apps, WM_SETREDRAW, WPARAM(0), LPARAM(0));
-        SendMessageW(lv_apps, LVM_DELETEALLITEMS, WPARAM(0), LPARAM(0));
-
-        for (idx, (exe, _cs, name)) in rows.iter().enumerate() {
-            let mut exe_w = ui_win32::to_wide_null(exe);
-            let mut item = LVITEMW {
-                mask: LVIF_TEXT,
-                iItem: idx as i32,
-                iSubItem: 0,
-                pszText: PWSTR(exe_w.as_mut_ptr()),
-                ..Default::default()
-            };
-            let inserted = SendMessageW(
-                lv_apps,
-                LVM_INSERTITEMW,
-                WPARAM(0),
-                LPARAM(&mut item as *mut LVITEMW as isize),
-            )
-            .0;
-            if inserted >= 0 {
-                let mut name_w = ui_win32::to_wide_null(name);
-                let mut sub = LVITEMW {
-                    mask: LVIF_TEXT,
-                    iItem: inserted as i32,
-                    iSubItem: 1,
-                    pszText: PWSTR(name_w.as_mut_ptr()),
-                    ..Default::default()
-                };
-                SendMessageW(
-                    lv_apps,
-                    LVM_SETITEMTEXTW,
-                    WPARAM(inserted as usize),
-                    LPARAM(&mut sub as *mut LVITEMW as isize),
-                );
-            }
-        }
-
-        SendMessageW(lv_apps, WM_SETREDRAW, WPARAM(1), LPARAM(0));
-        let _ = InvalidateRect(lv_apps, None, true);
-    }
-}
-
-fn selected_app_index(lv: HWND) -> Option<usize> {
-    // SAFETY: Queries selected item index on `SysListView32` owned by this thread.
-    let idx = unsafe {
-        SendMessageW(
-            lv,
-            LVM_GETNEXTITEM,
-            WPARAM(usize::MAX),
-            LPARAM(LVNI_SELECTED as isize),
-        )
-        .0
-    };
-    if idx >= 0 { Some(idx as usize) } else { None }
-}
-
-struct PickBusyGuard;
-impl Drop for PickBusyGuard {
-    fn drop(&mut self) {
-        AC_PICK_BUSY.store(false, Ordering::Release);
-    }
+    ui_win32::populate_listview_2col(lv_apps, &rows, false);
 }
 
 fn start_cursor_pick(owner_hwnd: isize, state: &mut AppCharsetWindowState) {
-    if AC_PICK_BUSY.swap(true, Ordering::SeqCst) {
-        return;
-    }
-    set_ac_status(state, "Đang chờ 1.5s — di chuột tới cửa sổ ứng dụng...", false);
-
-    std::thread::spawn(move || {
-        let _busy = PickBusyGuard;
-        std::thread::sleep(std::time::Duration::from_millis(1500));
-        if !is_app_charset_window_alive(owner_hwnd) {
-            return;
-        }
-        let result = match crate::blacklist::get_exe_under_cursor() {
+    ui_win32::start_cursor_exe_pick(
+        &AC_PICK_BUSY,
+        &AC_OPEN,
+        owner_hwnd,
+        WM_AC_PICK_RESULT,
+        ui_win32::StatusTarget {
+            lbl: state.lbl_status,
+            is_err: &mut state.status_is_err,
+        },
+        "Đang chờ 1.5s — di chuột tới cửa sổ ứng dụng...",
+        |exe| match exe {
             Some(name) => match normalize_app_exe(&name) {
                 Some(lower) => AppCharsetPickResult {
                     msg: format!("Đã chọn: {lower}"),
@@ -330,27 +226,8 @@ fn start_cursor_pick(owner_hwnd: isize, state: &mut AppCharsetWindowState) {
                 msg: "Không tìm thấy ứng dụng".to_string(),
                 is_err: true,
             },
-        };
-        if !is_app_charset_window_alive(owner_hwnd) {
-            return;
-        }
-        let payload = Box::into_raw(Box::new(result));
-        // SAFETY: `owner_hwnd` was verified with `IsWindow`; reclaim `payload` immediately if `PostMessageW` fails.
-        let res = unsafe {
-            PostMessageW(
-                HWND(owner_hwnd as *mut std::ffi::c_void),
-                WM_AC_PICK_RESULT,
-                WPARAM(0),
-                LPARAM(payload as isize),
-            )
-        };
-        if res.is_err() {
-            // SAFETY: `PostMessageW` failed, so this thread retains ownership of `payload`.
-            unsafe {
-                drop(Box::from_raw(payload));
-            }
-        }
-    });
+        },
+    );
 }
 
 fn handle_ac_add(state: &mut AppCharsetWindowState) {
@@ -378,7 +255,7 @@ fn handle_ac_add(state: &mut AppCharsetWindowState) {
 }
 
 fn handle_ac_remove(state: &mut AppCharsetWindowState) {
-    let Some(idx) = selected_app_index(state.lv_apps) else {
+    let Some(idx) = ui_win32::listview_selected_index(state.lv_apps) else {
         set_ac_status(state, "Vui lòng chọn một ứng dụng để xóa.", true);
         return;
     };
@@ -423,10 +300,6 @@ unsafe extern "system" fn app_charset_wnd_proc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
-    use windows::Win32::Graphics::Gdi::{
-        COLOR_BTNFACE, GetSysColorBrush, HDC, SetBkMode, SetTextColor, TRANSPARENT,
-    };
-
     match msg {
         WM_COMMAND => {
             let ctrl_id = (wparam.0 & 0xFFFF) as u16;
@@ -437,8 +310,7 @@ unsafe extern "system" fn app_charset_wnd_proc(
             LRESULT(0)
         }
         WM_AC_PICK_RESULT => {
-            if lparam.0 != 0 {
-                let payload = Box::from_raw(lparam.0 as *mut AppCharsetPickResult);
+            if let Some(payload) = ui_win32::take_app_payload::<AppCharsetPickResult>(lparam) {
                 if let Some(state) = ui_win32::borrow_user_data::<AppCharsetWindowState>(hwnd) {
                     if let Some(exe) = &payload.exe {
                         ui_win32::set_window_text(state.edt_exe, exe);
@@ -450,16 +322,13 @@ unsafe extern "system" fn app_charset_wnd_proc(
         }
         WM_CTLCOLORSTATIC => {
             if let Some(state) = ui_win32::borrow_user_data::<AppCharsetWindowState>(hwnd) {
-                if HWND(lparam.0 as *mut std::ffi::c_void) == state.lbl_status {
-                    let hdc = HDC(wparam.0 as *mut std::ffi::c_void);
-                    SetBkMode(hdc, TRANSPARENT);
-                    let color = if state.status_is_err {
-                        COLORREF(0x001C_2BC4)
-                    } else {
-                        COLORREF(0x000F_7B0F)
-                    };
-                    SetTextColor(hdc, color);
-                    return LRESULT(GetSysColorBrush(COLOR_BTNFACE).0 as isize);
+                if let Some(res) = ui_win32::handle_ctlcolor_status(
+                    wparam,
+                    lparam,
+                    state.lbl_status,
+                    state.status_is_err,
+                ) {
+                    return res;
                 }
             }
             DefWindowProcW(hwnd, msg, wparam, lparam)
@@ -548,31 +417,7 @@ fn run_app_charset() {
 
     let col0_w = ui_win32::scale_px(176, dpi);
     let col1_w = (layout.lv_apps.w - col0_w - ui_win32::scale_px(22, dpi)).max(ui_win32::scale_px(110, dpi));
-    let mut col0_txt = ui_win32::to_wide_null("Ứng dụng");
-    let mut col1_txt = ui_win32::to_wide_null("Bảng mã");
-    // SAFETY: Configures extended styles and 2 report columns on `lv_apps`.
-    unsafe {
-        let ex_lv = (LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES) as isize;
-        SendMessageW(lv_apps, LVM_SETEXTENDEDLISTVIEWSTYLE, WPARAM(ex_lv as usize), LPARAM(ex_lv));
-
-        let mut c0 = LVCOLUMNW {
-            mask: LVCF_FMT | LVCF_WIDTH | LVCF_TEXT,
-            fmt: LVCFMT_LEFT,
-            cx: col0_w,
-            pszText: PWSTR(col0_txt.as_mut_ptr()),
-            ..Default::default()
-        };
-        SendMessageW(lv_apps, LVM_INSERTCOLUMNW, WPARAM(0), LPARAM(&mut c0 as *mut LVCOLUMNW as isize));
-
-        let mut c1 = LVCOLUMNW {
-            mask: LVCF_FMT | LVCF_WIDTH | LVCF_TEXT,
-            fmt: LVCFMT_LEFT,
-            cx: col1_w,
-            pszText: PWSTR(col1_txt.as_mut_ptr()),
-            ..Default::default()
-        };
-        SendMessageW(lv_apps, LVM_INSERTCOLUMNW, WPARAM(1), LPARAM(&mut c1 as *mut LVCOLUMNW as isize));
-    }
+    ui_win32::init_listview_2col(lv_apps, "Ứng dụng", col0_w, "Bảng mã", col1_w);
 
     ui_win32::create_child(hwnd, btn_class, "Thêm ứng dụng", grp_style, WINDOW_EX_STYLE::default(), layout.grp_add, 0, &font, hinstance);
     ui_win32::create_child(hwnd, static_class, "Ứng dụng:", lbl_mid, WINDOW_EX_STYLE::default(), layout.lbl_exe, 0, &font, hinstance);
@@ -591,14 +436,7 @@ fn run_app_charset() {
         &font,
         hinstance,
     );
-    // SAFETY: Populates `cb_charset` with all supported charsets.
-    unsafe {
-        for name in CS_NAMES {
-            let wname = ui_win32::to_wide_null(name);
-            SendMessageW(cb_charset, CB_ADDSTRING, WPARAM(0), LPARAM(wname.as_ptr() as isize));
-        }
-        SendMessageW(cb_charset, CB_SETCURSEL, WPARAM(0), LPARAM(0));
-    }
+    ui_win32::populate_combo(cb_charset, CS_NAMES, 0);
     ui_win32::create_child(hwnd, btn_class, "Thêm", btn_style, WINDOW_EX_STYLE::default(), layout.btn_add, ID_AC_BTN_ADD, &font, hinstance);
 
     ui_win32::create_child(hwnd, btn_class, "Xóa mục chọn", btn_style, WINDOW_EX_STYLE::default(), layout.btn_remove, ID_AC_BTN_REMOVE, &font, hinstance);
@@ -673,10 +511,10 @@ mod tests {
 
     #[test]
     fn test_window_alive_guard_and_layout() {
-        assert!(!is_app_charset_window_alive_with(false, 123, |_| true));
-        assert!(!is_app_charset_window_alive_with(true, 0, |_| true));
-        assert!(!is_app_charset_window_alive_with(true, 123, |_| false));
-        assert!(is_app_charset_window_alive_with(true, 123, |_| true));
+        assert!(!ui_win32::is_window_alive_with(false, 123, |_| true));
+        assert!(!ui_win32::is_window_alive_with(true, 0, |_| true));
+        assert!(!ui_win32::is_window_alive_with(true, 123, |_| false));
+        assert!(ui_win32::is_window_alive_with(true, 123, |h| h == 123));
 
         let layout = AppCharsetLayout::compute(96);
         assert!(layout.client_w > 0 && layout.client_w <= 420);

@@ -155,20 +155,7 @@ fn set_clipboard_text(text: &str) {
 // ── Cửa sổ Win32 ───────────────────────────────────────────────────────────
 
 pub fn open_converter_window() {
-    if ui_win32::focus_existing_window(&CONV_HWND) {
-        return;
-    }
-    if CONV_OPEN.swap(true, Ordering::SeqCst) {
-        return;
-    }
-    std::thread::spawn(|| {
-        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run_converter));
-        if let Err(e) = r {
-            eprintln!("[converter] panic: {e:?}");
-        }
-        CONV_HWND.store(0, Ordering::SeqCst);
-        CONV_OPEN.store(false, Ordering::Relaxed);
-    });
+    ui_win32::spawn_singleton_window(&CONV_OPEN, &CONV_HWND, "converter", run_converter);
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -266,13 +253,7 @@ struct ConverterWindowState {
 }
 
 fn set_conv_status(state: &mut ConverterWindowState, msg: &str, is_err: bool) {
-    use windows::Win32::Graphics::Gdi::InvalidateRect;
-    state.status_is_err = is_err;
-    ui_win32::set_window_text(state.lbl_status, msg);
-    // SAFETY: Forces `WM_CTLCOLORSTATIC` redraw to apply success/error color.
-    unsafe {
-        let _ = InvalidateRect(state.lbl_status, None, true);
-    }
+    ui_win32::set_status_text(state.lbl_status, &mut state.status_is_err, msg, is_err);
 }
 
 fn handle_conv_text(state: &mut ConverterWindowState) {
@@ -388,10 +369,6 @@ unsafe extern "system" fn converter_wnd_proc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
-    use windows::Win32::Graphics::Gdi::{
-        COLOR_BTNFACE, GetSysColorBrush, HDC, SetBkMode, SetTextColor, TRANSPARENT,
-    };
-
     match msg {
         WM_COMMAND => {
             let ctrl_id = (wparam.0 & 0xFFFF) as u16;
@@ -404,16 +381,13 @@ unsafe extern "system" fn converter_wnd_proc(
         }
         WM_CTLCOLORSTATIC => {
             if let Some(state) = ui_win32::borrow_user_data::<ConverterWindowState>(hwnd) {
-                if HWND(lparam.0 as *mut std::ffi::c_void) == state.lbl_status {
-                    let hdc = HDC(wparam.0 as *mut std::ffi::c_void);
-                    SetBkMode(hdc, TRANSPARENT);
-                    let color = if state.status_is_err {
-                        COLORREF(0x001C_2BC4)
-                    } else {
-                        COLORREF(0x000F_7B0F)
-                    };
-                    SetTextColor(hdc, color);
-                    return LRESULT(GetSysColorBrush(COLOR_BTNFACE).0 as isize);
+                if let Some(res) = ui_win32::handle_ctlcolor_status(
+                    wparam,
+                    lparam,
+                    state.lbl_status,
+                    state.status_is_err,
+                ) {
+                    return res;
                 }
             }
             DefWindowProcW(hwnd, msg, wparam, lparam)
@@ -432,21 +406,6 @@ unsafe extern "system" fn converter_wnd_proc(
             DefWindowProcW(hwnd, msg, wparam, lparam)
         }
         _ => DefWindowProcW(hwnd, msg, wparam, lparam),
-    }
-}
-
-fn populate_charset_combo(cb: HWND, selected: usize) {
-    for name in CS_NAMES {
-        let wname = ui_win32::to_wide_null(name);
-        // SAFETY: `cb` is a valid `COMBOBOX` and `wname` is null-terminated UTF-16.
-        unsafe {
-            SendMessageW(cb, CB_ADDSTRING, WPARAM(0), LPARAM(wname.as_ptr() as isize));
-        }
-    }
-    let clamped = selected.min(CS_NAMES.len().saturating_sub(1));
-    // SAFETY: Selects the active charset index in `cb`.
-    unsafe {
-        SendMessageW(cb, CB_SETCURSEL, WPARAM(clamped), LPARAM(0));
     }
 }
 
@@ -529,7 +488,7 @@ fn run_converter() {
         &font,
         hinstance,
     );
-    populate_charset_combo(cb_from, from_idx);
+    ui_win32::populate_combo(cb_from, CS_NAMES, from_idx);
 
     ui_win32::create_child(hwnd, btn_class, "⇄", btn_style, WINDOW_EX_STYLE::default(), layout.btn_swap, ID_CONV_BTN_SWAP, &font, hinstance);
     ui_win32::create_child(hwnd, static_class, "Đích:", lbl_mid, WINDOW_EX_STYLE::default(), layout.lbl_to, 0, &font, hinstance);
@@ -544,7 +503,7 @@ fn run_converter() {
         &font,
         hinstance,
     );
-    populate_charset_combo(cb_to, to_idx);
+    ui_win32::populate_combo(cb_to, CS_NAMES, to_idx);
 
     ui_win32::create_child(hwnd, btn_class, "Văn bản", grp_style, WINDOW_EX_STYLE::default(), layout.grp_text, 0, &font, hinstance);
     let edt_text = ui_win32::create_child(

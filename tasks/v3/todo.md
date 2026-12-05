@@ -50,8 +50,8 @@ Source spec: [SPEC.md](SPEC.md) | Plan: [plan.md](plan.md)
 
 ## Phase 2: Core Tool Dialogs (`Gõ tắt`, `Loại trừ`, `Chuyển mã`)
 
-### Task 3: Native Win32 `Gõ tắt` Dialog (`gui.rs`) & Hook Vietnamese Typing (`hook.rs`, `send.rs`)
-**Description:** Replace the WebView2 `Gõ tắt` window in `phong-3-bao-tap-windows/src/gui.rs` with a compact vertical-stacked native Win32 dialog containing: usage hint `STATIC`, `Viết tắt` & `Nội dung thay thế` `EDIT` inputs + `Thêm` button, search `EDIT` filter, `SysListView32` report-mode macro list (`Viết tắt` / `Nội dung`) with `Xóa mục chọn` button, status `STATIC`, and `Nhập EVKey...` / `Xuất EVKey...` / `Đóng` buttons (`GetOpenFileNameW` / `GetSaveFileNameW` with `OFN_NOCHANGEDIR`, modal owner `HWND`, and `is_macro_window_alive` cross-thread guards). Update `hook.rs` and `send.rs` so native Win32 `EDIT` controls inside `Gõ tắt` receive Vietnamese typing via the global keyboard hook while suppressing macro self-expansion (`macro_enabled` forced off while `Gõ tắt` input has focus). Add unit tests for macro search filtering and hook `Gõ tắt` focus suppression.
+### Task 3: Native Win32 `Gõ tắt` Dialog (`macro_gui.rs`) & Hook Vietnamese Typing (`hook.rs`, `send.rs`)
+**Description:** Replace the WebView2 `Gõ tắt` window (now split into `phong-3-bao-tap-windows/src/macro_gui.rs`) with a compact vertical-stacked native Win32 dialog containing: usage hint `STATIC`, `Viết tắt` & `Nội dung thay thế` `EDIT` inputs + `Thêm` button, search `EDIT` filter, `SysListView32` report-mode macro list (`Viết tắt` / `Nội dung`) with `Xóa mục chọn` button, status `STATIC`, and `Nhập EVKey...` / `Xuất EVKey...` / `Đóng` buttons (`GetOpenFileNameW` / `GetSaveFileNameW` with `OFN_NOCHANGEDIR` and same-thread modal owner `HWND`). Update `hook.rs` and `send.rs` so native Win32 `EDIT` controls inside `Gõ tắt` receive Vietnamese typing via the global keyboard hook while suppressing macro self-expansion (`macro_enabled` forced off while `Gõ tắt` input has focus). Add unit tests for macro search filtering and hook `Gõ tắt` focus suppression.
 **Acceptance criteria:**
 - [x] `gui.rs` contains zero HTML/JS/WebView2 code; `Gõ tắt` supports add, delete, live search filtering, EVKey import (with confirmation & backup), EVKey export, and destroy-on-close cleanup.
 - [x] Global hook (`hook.rs` / `send.rs`) allows Vietnamese typing into `Gõ tắt` native `EDIT` controls without triggering macro self-expansion, while leaving global `macro_enabled` unchanged for external apps.
@@ -63,6 +63,7 @@ Source spec: [SPEC.md](SPEC.md) | Plan: [plan.md](plan.md)
 **Dependencies:** Task 2
 **Files likely touched:**
 - `phong-3-bao-tap-windows/src/gui.rs`
+- `phong-3-bao-tap-windows/src/macro_gui.rs`
 - `phong-3-bao-tap-windows/src/hook.rs`
 - `phong-3-bao-tap-windows/src/send.rs`
 **Estimated scope:** M (3 files)

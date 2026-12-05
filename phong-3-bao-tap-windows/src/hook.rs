@@ -277,9 +277,9 @@ unsafe extern "system" fn ll_keyboard_proc(
     // (được gõ tiếng Việt trực tiếp và tắt tự mở rộng macro).
     let macro_editor_active = should_allow_self_vietnamese(
         crate::send::is_self(),
-        crate::gui::is_macro_edit_focused(),
+        crate::macro_gui::is_macro_edit_focused(),
         fg,
-        crate::gui::macro_window_hwnd(),
+        crate::macro_gui::macro_window_hwnd(),
     );
     if crate::send::is_self() && !macro_editor_active {
         crate::dlog!("  SELF_PASSTHROUGH");

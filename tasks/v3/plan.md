@@ -17,7 +17,7 @@ Phase 1: Foundation & Main Config Window
             │
             ▼ [Checkpoint 1: Manifest, shared Win32 helpers, Config UI & info.rs removal compile & test]
 Phase 2: Core Tool Dialogs (Gõ tắt, Loại trừ, Chuyển mã)
-  ├──► Task 3 (Native Win32 Gõ tắt dialog in gui.rs + hook.rs/send.rs EDIT typing & macro suppression)
+  ├──► Task 3 (Native Win32 Gõ tắt dialog in macro_gui.rs + hook.rs/send.rs EDIT typing & macro suppression)
   ├──► Task 4 (Native Win32 Loại trừ dialog in blacklist.rs)
   └──► Task 5 (Native Win32 Chuyển mã dialog in converter.rs)
             │

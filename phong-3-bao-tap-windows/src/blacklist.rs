@@ -248,38 +248,8 @@ fn remove_from_blacklist(idx: usize) -> Option<String> {
     removed
 }
 
-fn is_blacklist_window_alive_with<F: FnOnce(isize) -> bool>(
-    bl_open: bool,
-    owner_hwnd: isize,
-    is_window: F,
-) -> bool {
-    bl_open && owner_hwnd != 0 && is_window(owner_hwnd)
-}
-
-fn is_blacklist_window_alive(owner_hwnd: isize) -> bool {
-    is_blacklist_window_alive_with(BL_OPEN.load(Ordering::Acquire), owner_hwnd, |h| {
-        // SAFETY: `IsWindow` safely validates whether `HWND` is still alive.
-        unsafe { IsWindow(HWND(h as *mut std::ffi::c_void)).as_bool() }
-    })
-}
-
-// ── Cửa sổ Win32 ───────────────────────────────────────────────────────────
-
 pub fn open_blacklist_window() {
-    if ui_win32::focus_existing_window(&BL_HWND) {
-        return;
-    }
-    if BL_OPEN.swap(true, Ordering::SeqCst) {
-        return;
-    }
-    std::thread::spawn(|| {
-        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run_blacklist));
-        if let Err(e) = r {
-            eprintln!("[blacklist] panic: {e:?}");
-        }
-        BL_HWND.store(0, Ordering::SeqCst);
-        BL_OPEN.store(false, Ordering::Relaxed);
-    });
+    ui_win32::spawn_singleton_window(&BL_OPEN, &BL_HWND, "blacklist", run_blacklist);
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -359,13 +329,7 @@ struct BlacklistWindowState {
 }
 
 fn set_bl_status(state: &mut BlacklistWindowState, msg: &str, is_err: bool) {
-    use windows::Win32::Graphics::Gdi::InvalidateRect;
-    state.status_is_err = is_err;
-    ui_win32::set_window_text(state.lbl_status, msg);
-    // SAFETY: Forces `WM_CTLCOLORSTATIC` redraw for status color change.
-    unsafe {
-        let _ = InvalidateRect(state.lbl_status, None, true);
-    }
+    ui_win32::set_status_text(state.lbl_status, &mut state.status_is_err, msg, is_err);
 }
 
 fn refresh_blacklist_box(lb_apps: HWND) {
@@ -384,26 +348,18 @@ fn refresh_blacklist_box(lb_apps: HWND) {
     }
 }
 
-struct PickBusyGuard;
-impl Drop for PickBusyGuard {
-    fn drop(&mut self) {
-        BL_PICK_BUSY.store(false, Ordering::Release);
-    }
-}
-
 fn start_cursor_pick(owner_hwnd: isize, state: &mut BlacklistWindowState) {
-    if BL_PICK_BUSY.swap(true, Ordering::SeqCst) {
-        return;
-    }
-    set_bl_status(state, "Đang chờ 1.5s — di chuột tới cửa sổ cần loại trừ...", false);
-
-    std::thread::spawn(move || {
-        let _busy = PickBusyGuard;
-        std::thread::sleep(std::time::Duration::from_millis(1500));
-        if !is_blacklist_window_alive(owner_hwnd) {
-            return;
-        }
-        let (msg, is_err) = match get_exe_under_cursor() {
+    ui_win32::start_cursor_exe_pick(
+        &BL_PICK_BUSY,
+        &BL_OPEN,
+        owner_hwnd,
+        WM_BL_PICK_RESULT,
+        ui_win32::StatusTarget {
+            lbl: state.lbl_status,
+            is_err: &mut state.status_is_err,
+        },
+        "Đang chờ 1.5s — di chuột tới cửa sổ cần loại trừ...",
+        |exe| match exe {
             Some(name) => {
                 if let Some(lower) = normalize_blacklist_entry(&name) {
                     if add_to_blacklist(&lower) {
@@ -417,27 +373,8 @@ fn start_cursor_pick(owner_hwnd: isize, state: &mut BlacklistWindowState) {
                 }
             }
             None => ("Không tìm thấy ứng dụng".to_string(), true),
-        };
-        if !is_blacklist_window_alive(owner_hwnd) {
-            return;
-        }
-        let payload = Box::into_raw(Box::new((msg, is_err)));
-        // SAFETY: `owner_hwnd` was verified with `IsWindow`; reclaim `payload` immediately on send failure.
-        let res = unsafe {
-            PostMessageW(
-                HWND(owner_hwnd as *mut std::ffi::c_void),
-                WM_BL_PICK_RESULT,
-                WPARAM(0),
-                LPARAM(payload as isize),
-            )
-        };
-        if res.is_err() {
-            // SAFETY: `PostMessageW` failed, so this thread retains ownership of `payload`.
-            unsafe {
-                drop(Box::from_raw(payload));
-            }
-        }
-    });
+        },
+    );
 }
 
 fn handle_bl_add(state: &mut BlacklistWindowState) {
@@ -499,10 +436,6 @@ unsafe extern "system" fn blacklist_wnd_proc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
-    use windows::Win32::Graphics::Gdi::{
-        COLOR_BTNFACE, GetSysColorBrush, HDC, SetBkMode, SetTextColor, TRANSPARENT,
-    };
-
     match msg {
         WM_COMMAND => {
             let ctrl_id = (wparam.0 & 0xFFFF) as u16;
@@ -513,8 +446,7 @@ unsafe extern "system" fn blacklist_wnd_proc(
             LRESULT(0)
         }
         WM_BL_PICK_RESULT => {
-            if lparam.0 != 0 {
-                let payload = Box::from_raw(lparam.0 as *mut (String, bool));
+            if let Some(payload) = ui_win32::take_app_payload::<(String, bool)>(lparam) {
                 if let Some(state) = ui_win32::borrow_user_data::<BlacklistWindowState>(hwnd) {
                     refresh_blacklist_box(state.lb_apps);
                     set_bl_status(state, &payload.0, payload.1);
@@ -524,16 +456,13 @@ unsafe extern "system" fn blacklist_wnd_proc(
         }
         WM_CTLCOLORSTATIC => {
             if let Some(state) = ui_win32::borrow_user_data::<BlacklistWindowState>(hwnd) {
-                if HWND(lparam.0 as *mut std::ffi::c_void) == state.lbl_status {
-                    let hdc = HDC(wparam.0 as *mut std::ffi::c_void);
-                    SetBkMode(hdc, TRANSPARENT);
-                    let color = if state.status_is_err {
-                        COLORREF(0x001C_2BC4)
-                    } else {
-                        COLORREF(0x000F_7B0F)
-                    };
-                    SetTextColor(hdc, color);
-                    return LRESULT(GetSysColorBrush(COLOR_BTNFACE).0 as isize);
+                if let Some(res) = ui_win32::handle_ctlcolor_status(
+                    wparam,
+                    lparam,
+                    state.lbl_status,
+                    state.status_is_err,
+                ) {
+                    return res;
                 }
             }
             DefWindowProcW(hwnd, msg, wparam, lparam)
@@ -839,10 +768,10 @@ mod tests {
         assert_eq!(list, vec!["notepad.exe"]);
         assert_eq!(remove_entry_from_vec(&mut list, 99), None);
 
-        assert!(!is_blacklist_window_alive_with(false, 10, |_| true));
-        assert!(!is_blacklist_window_alive_with(true, 0, |_| true));
-        assert!(!is_blacklist_window_alive_with(true, 10, |_| false));
-        assert!(is_blacklist_window_alive_with(true, 10, |h| h == 10));
+        assert!(!ui_win32::is_window_alive_with(false, 10, |_| true));
+        assert!(!ui_win32::is_window_alive_with(true, 0, |_| true));
+        assert!(!ui_win32::is_window_alive_with(true, 10, |_| false));
+        assert!(ui_win32::is_window_alive_with(true, 10, |h| h == 10));
 
         let layout = BlacklistLayout::compute(96);
         assert!(layout.client_w > 0 && layout.client_w <= 380);
