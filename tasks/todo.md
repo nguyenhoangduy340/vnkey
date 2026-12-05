@@ -92,9 +92,9 @@ Source plan: [tasks/plan.md](./plan.md) | Source spec: [SPEC.md](../SPEC.md)
 ## Task 5: Implement `TextInjector` & `EventTapManager` (`.commonModes`, hotkeys, resets, triggers)
 **Description:** Implement `TextInjector.swift` (single reused `CGEventSource(.privateState)`, `0x50334254` `eventSourceUserData` tag, `isSending` guard, clean `CGEventFlags`, `kVK_Delete` + optional `U+202F` browser break-char quirk, chunked `<= 20` UTF-16 code-unit Unicode / legacy raw-byte injection, and `backspacesBytes` for 2-byte charsets) and `EventTapManager.swift` (`CGEventTap` in `.commonModes` for `keyDown | keyUp | flagsChanged | leftMouseDown | rightMouseDown | otherMouseDown`, `tapDisabledByTimeout` auto-reenable, `IsSecureEventInputEnabled()` & VM bypass, `tryLock()`, 5000 ms / mouse / `Escape` / navigation / shortcut resets, `Space` / `Enter` / `Tab` / `Backspace` parity, orphan `keyUp` suppression, and `Gõ tắt` self-typing mode).
 **Acceptance criteria:**
-- [ ] `CGEventTap` handles `.flagsChanged` (`Ctrl+Shift`), custom hotkeys (`toggle`, `Cs`, `Im`), and `Gõ tắt` self-typing (`Unicode` forced, macro expansion suppressed).
-- [ ] Pass-through paths perform zero heap allocations and never log keys in Secure Input or VM/RDP apps.
-- [ ] `TextInjector` chunks output at `<= 20` UTF-16 code units with matching `keyDown`/`keyUp` pairs and clean flags.
+- [x] `CGEventTap` handles `.flagsChanged` (`Ctrl+Shift`), custom hotkeys (`toggle`, `Cs`, `Im`), and `Gõ tắt` self-typing (`Unicode` forced, macro expansion suppressed).
+- [x] Pass-through paths perform zero heap allocations and never log keys in Secure Input or VM/RDP apps.
+- [x] `TextInjector` chunks output at `<= 20` UTF-16 code units with matching `keyDown`/`keyUp` pairs and clean flags.
 **Verification:**
 - [ ] Build succeeds on `macos-latest` CI / Mac: `swift build --package-path phong-3-bao-tap-macos`
 - [ ] Manual Mac check: typing in Safari/Chrome, Notes, VS Code, Terminal
